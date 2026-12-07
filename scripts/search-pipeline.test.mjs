@@ -1108,11 +1108,15 @@ test("ntfy: 'Listed 12/6 7:44pm (N min ago)' from eBay's listing date; plain-ASC
   assert.equal(m.body, "$200 incl. shipping = $50 per 16GB · under $59 per 16GB · resale ~$80 per 16GB (38% under)\nListed 12/6 2:48pm (12 min ago)\nLot of 8 8GB DDR4");
 });
 
-test("deal watcher: GPUs, bulk RAM and CPUs every cycle; the rest take turns", async () => {
+test("deal watcher: GPUs, bulk RAM and CPUs every cycle; 12 more searches take turns, 4 a cycle", async () => {
   const { watchTypesFor, WATCH_TYPES, WATCH_CORE } = await import("./build-snapshots.mjs");
   const seen = new Set();
-  for (let i = 0; i < 4; i++) { const t = watchTypesFor(i); assert.equal(t.length, 5); assert.deepEqual(t.slice(0, 3), WATCH_CORE); t.forEach(x => seen.add(x)); }
-  assert.deepEqual([...seen].sort(), Object.keys(WATCH_TYPES).sort(), "every type within 4 cycles (12 min)");
+  for (let i = 0; i < 3; i++) { const t = watchTypesFor(i); assert.equal(t.length, 7); assert.deepEqual(t.slice(0, 3), WATCH_CORE); t.forEach(x => seen.add(x)); }
+  assert.deepEqual([...seen].sort(), Object.keys(WATCH_TYPES).sort(), "every type within 3 cycles (9 min)");
+  assert.equal(watchTypesFor(0, 2).length, 5, "over the daily cap: 2 rotating searches");
+  const { readFileSync } = await import("node:fs");
+  const api = readFileSync(new URL("../api/deals/search.js", import.meta.url), "utf8");
+  for (const t of Object.keys(WATCH_TYPES)) assert.match(api, new RegExp("\\b" + t + ": \\["), "the site knows watch type " + t);
   const { evaluateListing } = await import("../api/_lib/matching.js");
   assert.equal(evaluateListing({ title: "Lot of 4 SK Hynix 16GB DDR4 3200 desktop RAM", query: "16GB DDR4 RAM lot", category: "RAM / Memory" }).ok, true);
   assert.equal(evaluateListing({ title: "Lot of 4 Kingston 8GB DDR4 3200", query: "16GB DDR4 RAM lot", category: "RAM / Memory" }).ok, false);

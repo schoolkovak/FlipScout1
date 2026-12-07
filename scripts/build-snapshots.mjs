@@ -46,9 +46,11 @@ const blockedError = msg => /captcha|blocked|HTTP 403|HTTP 429/.test(msg);
 // Deal watcher: every 3 minutes, the newest eBay listings per part type
 // (one eBay call each) are checked against the saved used markets and good
 // deals are pushed right away. The CORE types (GPUs, bulk RAM, AM4 CPUs) are
-// read every cycle; the others take turns, 2 per cycle (each every ~10 min).
-// 5 calls / 3 min while the watcher runs (~43 of every 60 min) ≈ 1,700 eBay
-// calls a day; with the hourly refresh that stays under eBay's 5,000/day.
+// read every cycle; the others take turns, 4 per cycle (each every ~9 min).
+// 7 calls / 3 min while the watcher runs (~43 of every 60 min), 15-minute
+// cycles overnight ≈ 2,000 eBay calls a day; with the refresh (~2,000) that
+// stays under eBay's 5,000/day. Past WATCH_DAILY_CAP calls in a day (UTC),
+// the watcher drops back to 2 rotating searches per cycle.
 const WATCH_GAP_MS = Number(args["watch-gap-s"] ?? 180) * 1000;
 // 3am-8am Eastern no alerts go out, so the watcher only checks every 15
 // minutes (new listings are still saved and alert in the 8am batch).
@@ -56,10 +58,12 @@ const QUIET_WATCH_GAP_MS = 15 * 60 * 1000;
 // Overnight the free refresh only re-checks models older than 6 hours.
 const QUIET_FREE_STALE_H = 6;
 // watch type (see api/deals/search.js) -> catalog part group it's matched against
-export const WATCH_TYPES = { gpu: "gpu", ramlot: "ram", cpu: "cpu", ssd: "ssd", mobo: "motherboard", gpu2: "gpu", gpu3: "gpu", ram: "ram", psu: "psu", case: "case" };
+export const WATCH_TYPES = { gpu: "gpu", ramlot: "ram", cpu: "cpu", ssd: "ssd", mobo: "motherboard", gpu2: "gpu", gpu3: "gpu", ram: "ram", psu: "psu", case: "case", gpu4: "gpu", gpu5: "gpu", ssd2: "ssd", mobo2: "motherboard", mobo3: "motherboard" };
+export const WATCH_PER_CYCLE = 4;
+export const WATCH_DAILY_CAP = 2600;
 export const WATCH_CORE = ["gpu", "ramlot", "cpu"];
 const WATCH_ROTATE = Object.keys(WATCH_TYPES).filter(t => !WATCH_CORE.includes(t));
-export const watchTypesFor = (cycle, perCycle = 2) => [...WATCH_CORE, ...Array.from({ length: perCycle }, (_, i) => WATCH_ROTATE[(cycle * perCycle + i) % WATCH_ROTATE.length])];
+export const watchTypesFor = (cycle, perCycle = WATCH_PER_CYCLE) => [...WATCH_CORE, ...Array.from({ length: perCycle }, (_, i) => WATCH_ROTATE[(cycle * perCycle + i) % WATCH_ROTATE.length])];
 // Amazon search pages: gentler still (each model about every 8 hours).
 const AMAZON_STALE_H = 20;
 const AMAZON_PER_RUN = Number(args["amazon-per-run"] ?? 10);
@@ -224,7 +228,7 @@ async function main() {
   const state = readJson(join(DATA, "state.json"), { models: {}, runs: [] });
   const links = readJson(join(DATA, "links.json"), {});
   const today = now().slice(0, 10);
-  if (state.day !== today) { state.day = today; state.creditsToday = 0; }
+  if (state.day !== today) { state.day = today; state.creditsToday = 0; state.watchCallsToday = 0; }
   state.totalCredits ||= 0;
 
   const sources = await getJson(SITE + "/api/sources").catch(() => ({ sources: [] }));
@@ -391,10 +395,11 @@ async function main() {
       let cycleNo = 0;
       while (Date.now() - started < RUN_LIMIT_MS - 120000) {
         const cycle = Date.now();
-        for (const type of watchTypesFor(cycleNo++)) {
+        for (const type of watchTypesFor(cycleNo++, (state.watchCallsToday || 0) < WATCH_DAILY_CAP ? WATCH_PER_CYCLE : 2)) {
           const group = WATCH_TYPES[type], fresh = [];
           try {
             log.watchCalls = (log.watchCalls || 0) + 1;
+            state.watchCallsToday = (state.watchCallsToday || 0) + 1;
             const d = await getJson(SITE + "/api/deals/search?q=watch&watch=" + type, 30000);
             for (const o of d.ok ? d.offers || [] : []) {
               const id = o.providerItemId || o.url;
