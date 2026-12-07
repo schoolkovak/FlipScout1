@@ -225,7 +225,7 @@ async function ssdDeals(read) {
 export const BULK_RAM_MAX_PER_PAIR = 60;
 export const BULK_RAM_MIN_STICKS = 4;
 const RAM_MODELS = ["8GB DDR4 RAM lot", "16GB DDR4 RAM lot", "8GB DDR4 3200", "16GB DDR4 3200", "16GB DDR4 3600", "32GB DDR4 3200", "32GB DDR4 3600", "64GB DDR4 3200"];
-const NOT_DESKTOP_DDR4 = /\b(?:ddr3|ddr5|ecc|rdimm|lrdimm|registered|reg|server|buffered|sodimm|so dimm|laptop|notebook|macbook|imac|camm)\b/;
+const NOT_DESKTOP_DDR4 = /\b(?:ddr3|ddr5|ecc|rdimm|lrdimm|registered|reg|server|buffered|sodimm|so dimm|260 ?pin|laptop|notebook|macbook|imac|camm)\b/;
 export function ramLotInfo(title) {
   const t = normalizeListingText(title);
   if (!/\b(?:ddr4|pc4)\b/.test(t) || NOT_DESKTOP_DDR4.test(t)) return null;

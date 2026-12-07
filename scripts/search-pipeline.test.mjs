@@ -1057,6 +1057,7 @@ test("bulk RAM: 4+ desktop DDR4 sticks under $60 per 2 sticks; 2-stick kits and 
   assert.deepEqual(ramLotInfo("Kingston 32GB (4x8GB) DDR4-2666"), { sticks: 4, size: 8, gb: 32 });
   assert.deepEqual(ramLotInfo("Lot of 3 32GB (2x16GB) DDR4 3200 kits"), { sticks: 6, size: 16, gb: 96 });
   assert.equal(ramLotInfo("Lot of 4 8GB DDR4 ECC REG server RAM"), null);
+  assert.equal(ramLotInfo("Lot of 4 Micron 8GB DDR4 3200MHz 260 Pin Memory"), null, "260-pin = laptop SODIMM");
 });
 
 test("ntfy: 'Listed N min ago' from eBay's listing date; plain-ASCII titles", async () => {
