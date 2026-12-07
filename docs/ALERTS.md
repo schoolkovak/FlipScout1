@@ -9,7 +9,7 @@ Code: `scripts/deal-alerts.mjs` (rules, ranking, message), `scripts/build-snapsh
 | GPUs | Used-market rules above (no launch-MSRP cap). Never RX 5500 XT |
 | CPUs | AM4 Ryzen under $100. No Ryzen 3, no Ryzen 5 1600 / 1600X / 1600 AF, no Intel |
 | Motherboards | AM4 only (never Intel, incl. X99). Any AM4 board under $70 |
-| RAM | Bulk only: 4+ desktop DDR4 sticks of 8GB+, under $59 per 16GB (shown per 16GB). ECC: lots of 4+ only, same $59 per 16GB (plus the 16GB ECC $40 build target) |
+| RAM | Bulk only: 4+ desktop DDR4 sticks of 8GB+, 3000MHz or faster stated in the title (no speed or any slower speed = no alert), under $59 per 16GB (shown per 16GB). ECC: lots of 4+ only, same $59 per 16GB (plus the 16GB ECC $40 build target) |
 | SSDs | Per drive: NVMe 500GB ≤ $40, 1TB ≤ $90, 2TB ≤ $180; SATA under $50. Also 20%+ under resale when known. No mSATA, Apple, HDDs |
 | PSUs | 650W under $32; 750W under $45 |
 | Targets | RX 580 8GB ≤ $65; 16GB DDR4 ECC 2400+ (2×8 / 4×4) ≤ $40 |

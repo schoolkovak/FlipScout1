@@ -5,7 +5,7 @@
 //     clean used eBay listings) and $12+ profit / 12%+ return after eBay's
 //     13% fee and shipping it out
 //   * SSDs: NVMe 500GB <= $40, 1TB <= $90, 2TB <= $180; SATA under $50 (per drive)
-//   * RAM: bulk only (4+ desktop DDR4 sticks), under $59 per 16GB
+//   * RAM: bulk only (4+ desktop DDR4 sticks, 3000MHz+), under $59 per 16GB
 //   * CPUs: AM4 Ryzen under $100 (no Ryzen 3, no 1600); boards: AM4 only,
 //     AM4 boards under $70; no RX 5500 XT; 650W PSUs under $32
 //   * no junk / locked / for-parts listings, no risky sellers
@@ -256,6 +256,21 @@ export function ramLotInfo(title) {
   if (sticks < 1 || sticks > 64 || size < 8) return null;
   return { sticks, size, gb: sticks * size };
 }
+// Bulk RAM must say it runs at 3000MHz or faster (Natalie, Dec 2026).
+// Reads "3200MHz", "DDR4-3200", "3200 MT/s", "PC4-3200AA" and module codes
+// like "PC4-25600" (= 3200). No speed stated, or any speed under 3000 in the
+// title (mixed lots), and it doesn't alert.
+export const BULK_RAM_MIN_MHZ = 3000;
+export function ddr4Speeds(title) {
+  const t = normalizeListingText(title), out = [];
+  for (const m of t.matchAll(/\bpc4 ?(\d{4,5})[a-z]{0,2}\b/g)) { const n = Number(m[1]); out.push(n >= 10000 ? Math.round(n / 8) : n); }
+  for (const m of t.matchAll(/\b(\d{4}) ?(?:mhz|mt(?:\/?s)?)\b/g)) out.push(Number(m[1]));
+  for (const m of t.matchAll(/\bddr4 ?(\d{4})\b/g)) out.push(Number(m[1]));
+  // Bare standard speeds: "Vengeance 8GB DDR4 RAM 3200".
+  for (const m of t.matchAll(/\b(2133|2400|2666|2667|2933|3000|3200|3333|3466|3600|3733|3800|4000|4133|4266|4400)\b/g)) out.push(Number(m[1]));
+  return [...new Set(out.filter(n => n >= 1600 && n <= 5000))];
+}
+export const fastEnoughRam = title => { const s = ddr4Speeds(title); return s.length > 0 && s.every(n => n >= BULK_RAM_MIN_MHZ); };
 async function ramLots(read) {
   const rows = [], seen = new Set();
   for (const m of RAM_MODELS) for (const x of (await read(modelPath(m)))?.results || []) if (x.url && !seen.has(x.url)) { seen.add(x.url); rows.push(x); }
@@ -274,6 +289,7 @@ async function ramLots(read) {
   for (const x of rows) {
     const info = ramLotInfo(x.title);
     if (!info || info.sticks < BULK_RAM_MIN_STICKS || !x.url || x.marketplace === "aliexpress" || isJunk(x.title, "ram") || riskySeller(x)) continue;
+    if (!fastEnoughRam(x.title)) continue;
     const each16 = per16(x.totalPrice, info.gb);
     if (!(each16 < BULK_RAM_MAX_PER_16GB && x.totalPrice >= 4 * info.sticks)) continue;
     const comps = perGb[info.size] || [];

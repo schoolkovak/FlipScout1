@@ -1064,18 +1064,18 @@ test("CPUs: AM4 Ryzen under $100, no Ryzen 3, no Ryzen 5 1600, no Intel", async 
   assert.deepEqual(deals.map(d => d.price), [95], "$101 is over $100; 1600, Ryzen 3 and Intel never alert");
 });
 
-test("bulk RAM: 4+ desktop DDR4 sticks under $59 per 16GB; 2-stick kits and assorted lots don't count", async () => {
+test("bulk RAM: 4+ desktop DDR4 sticks, 3000MHz+, under $59 per 16GB; 2-stick kits and assorted lots don't count", async () => {
   const { findGreatDeals, ramLotInfo } = await import("./deal-alerts.mjs");
   // Used 8GB sticks ~$40 each (singles and 2×8GB kits), 16GB ~$70.
   const dir = await alertDir("fs-ram-", {
     "8GB DDR4 3200": [38, 39, 40, 41, 42].map(p => AL("Corsair Vengeance 8GB DDR4 3200 Desktop RAM", p)),
     "16GB DDR4 3200": [...[78, 80, 82].map(p => AL("G.Skill 16GB (2x8GB) DDR4 3200", p)), AL("Micron 16GB (2x8GB) DDR4 3200MHz bulk", 54)],
     "32GB DDR4 3200": [136, 140, 144, 148, 150].map(p => AL("Crucial 32GB (2x16GB) DDR4 3200", p)),
-    "8GB DDR4 RAM lot": [AL("Lot of 8 Mixed Brand 8GB DDR4 2666 Desktop RAM", 200), AL("Lot of 4 Kingston 8GB DDR4 3200 Desktop", 125), AL("Variety DDR4 DIMM Desktop RAM Assorted Mixed Lot, 4-8GB", 73), AL("Lot of 6 Samsung 8GB DDR4 SODIMM laptop", 60)],
+    "8GB DDR4 RAM lot": [AL("Lot of 8 Mixed Brand 8GB DDR4 3200 Desktop RAM", 200), AL("Lot of 8 Mixed Brand 8GB DDR4 2666 Desktop RAM", 150), AL("Lot of 6 Hynix 8GB DDR4 Desktop RAM", 150), AL("Lot of 4 8GB PC4-2400T DDR4 Desktop", 70), AL("Lot of 4 Kingston 8GB DDR4 3200 Desktop", 125), AL("Variety DDR4 DIMM Desktop RAM Assorted Mixed Lot, 4-8GB", 73), AL("Lot of 6 Samsung 8GB DDR4 SODIMM laptop", 60)],
     "16GB DDR4 RAM lot": [AL("Lot of 4 SK Hynix 16GB DDR4 3200 desktop RAM", 110)]
   });
   const deals = (await findGreatDeals(dir)).filter(d => d.family === "ram");
-  assert.deepEqual(deals.map(d => d.model).sort(), ["4x16GB DDR4 lot", "8x8GB DDR4 lot"], "$62.50 per 16GB is over; 2-stick 'bulk' kit, assorted lot and laptop RAM are out");
+  assert.deepEqual(deals.map(d => d.model).sort(), ["4x16GB DDR4 lot", "8x8GB DDR4 lot"], "$62.50 per 16GB is over; 2666 / 2400 / no stated speed are under 3000MHz; 2-stick 'bulk' kit, assorted lot and laptop RAM are out");
   const lot = deals.find(d => d.count === 8);
   assert.equal(lot.perUnit, 50, "$200 for 64GB = $50 per 16GB");
   assert.equal(lot.unitLabel, " per 16GB");
@@ -1086,6 +1086,12 @@ test("bulk RAM: 4+ desktop DDR4 sticks under $59 per 16GB; 2-stick kits and asso
   assert.deepEqual(ramLotInfo("Lot of 3 32GB (2x16GB) DDR4 3200 kits"), { sticks: 6, size: 16, gb: 96 });
   assert.equal(ramLotInfo("Lot of 4 8GB DDR4 ECC REG server RAM"), null);
   assert.equal(ramLotInfo("Lot of 4 Micron 8GB DDR4 3200MHz 260 Pin Memory"), null, "260-pin = laptop SODIMM");
+  const { ddr4Speeds, fastEnoughRam } = await import("./deal-alerts.mjs");
+  assert.deepEqual(ddr4Speeds("4x 16GB PC4-25600 DDR4"), [3200], "PC4-25600 module code = 3200MHz");
+  assert.equal(fastEnoughRam("Lot of 4 8GB PC4-3200AA"), true);
+  assert.equal(fastEnoughRam("8x8GB DDR4 3600 MT/s"), true);
+  assert.equal(fastEnoughRam("Lot of 8 Mixed 8GB DDR4 2666 3200"), false, "mixed speeds");
+  assert.equal(fastEnoughRam("Lot of 4 8GB DDR4 desktop"), false, "no speed stated");
 });
 
 test("ntfy: 'Listed 12/6 7:44pm (N min ago)' from eBay's listing date; plain-ASCII titles", async () => {
