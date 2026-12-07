@@ -8,11 +8,25 @@ Code: `scripts/deal-alerts.mjs` (rules, ranking, message), `scripts/build-snapsh
 | Resale value | 35th percentile of clean used eBay listings for that model (asking prices run above sold prices) |
 | GPUs | Used-market rules above (no launch-MSRP cap). Never RX 5500 XT |
 | CPUs | AM4 Ryzen under $100. No Ryzen 3, no Ryzen 5 1600 / 1600X / 1600 AF, no Intel |
-| Motherboards | AM4 only (never Intel, incl. X99). B550 under $70 |
-| RAM | Bulk only: 4+ desktop DDR4 sticks of 8GB+, under $60 per 2 sticks. ECC: lots of 4+ only (plus the 16GB ECC $40 build target) |
+| Motherboards | AM4 only (never Intel, incl. X99). Any AM4 board under $70 |
+| RAM | Bulk only: 4+ desktop DDR4 sticks of 8GB+, under $59 per 16GB (shown per 16GB). ECC: lots of 4+ only, same $59 per 16GB (plus the 16GB ECC $40 build target) |
 | SSDs | Per drive: NVMe 500GB ≤ $40, 1TB ≤ $90, 2TB ≤ $180; SATA under $50. Also 20%+ under resale when known. No mSATA, Apple, HDDs |
-| PSUs | 650W under $32 |
+| PSUs | 650W under $32; 750W under $45 |
 | Targets | RX 580 8GB ≤ $65; 16GB DDR4 ECC 2400+ (2×8 / 4×4) ≤ $40 |
+
+## Tiers
+
+Every alert title starts with `Tier N:`. The tier comes from how far under resale it is (or under your own price limit when no resale value is known):
+
+| Tier | Rule | ntfy priority |
+|---|---|---|
+| 1 | 45%+ under, or a great deal (40%+ under and $40+ profit) | urgent |
+| 2 | 35%+ under, $60+ profit, or one of your price targets | high |
+| 3 | 30%+ under | default |
+| 4 | 25%+ under | default |
+| 5 | 20%+ under | low (no sound) |
+
+Better tiers are sent first. Each alert also shows when it was listed in Eastern time, e.g. `Listed 12/6 7:44pm (12 min ago)`.
 
 Never alerts: for parts / untested / locked (PSB, BIOS) / read-description / local-pickup-only listings, laptop GPU chips, sellers under 95% feedback, and $100+ items from sellers with no feedback or under 5 ratings.
 
