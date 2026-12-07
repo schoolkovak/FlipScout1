@@ -485,13 +485,18 @@ export function evaluateListing({ title, query, category, structuredCondition = 
     const tGens = new Set([...t.matchAll(/\bddr([345])\b/g)].map(m => m[1]));
     if (tGens.size > 1) return reject("multiple-variants", "DDR generations");
     if (qGen && tGens.size && !tGens.has(qGen)) return reject("generation-mismatch", "DDR" + [...tGens][0]);
-    // Bulk lots ("8GB DDR4 RAM lot"): any number of 8GB sticks; the stick
-    // count and per-kit price are worked out later (Flipper Deals).
+    // Bulk lots ("8GB DDR4 RAM lot", "16GB DDR4 RAM lot"): any number of
+    // sticks of that size; the stick count and per-stick price are worked
+    // out later (Flipper Deals / deal alerts).
     const bulk = /\blot\b/.test(q);
     if (bulk) {
-      if (!/(?:\b|x)8gb\b/.test(t)) return reject("capacity-mismatch", "not 8GB sticks");
-      if (/\b(?:4|16|32|64)gb\b/.test(t.replace(/\b\d{1,2}\s*x\s*8gb\b/g, " ").replace(/\b(?:16|32|64|80|96|128|160)gb\s*\(?\s*\d{1,2}\s*x\s*8gb/g, " ")) && !/\b\d{1,2}\s*x\s*8gb\b/.test(t)) return reject("multiple-variants", "mixed stick sizes");
-      consumed.add("lot"); consumed.add("8gb");
+      const g = q.match(/\b(8|16|32)gb\b/)?.[1] || "8";
+      const kitRe = new RegExp("\\b\\d{1,2}\\s*x\\s*" + g + "gb\\b", "g");
+      if (!new RegExp("(?:\\b|x)" + g + "gb\\b").test(t)) return reject("capacity-mismatch", "not " + g + "GB sticks");
+      const others = ["4", "8", "16", "32", "64"].filter(x => x !== g).join("|");
+      const rest = t.replace(kitRe, " ").replace(new RegExp("\\b(?:16|32|64|80|96|128|160|192|256|512)gb\\s*\\(?\\s*\\d{1,2}\\s*x\\s*" + g + "gb", "g"), " ");
+      if (new RegExp("\\b(?:" + others + ")gb\\b").test(rest) && !new RegExp(kitRe.source).test(t)) return reject("multiple-variants", "mixed stick sizes");
+      consumed.add("lot"); consumed.add(g + "gb");
     }
     const qTotal = bulk ? 0 : ramTotal(q);
     if (qTotal) {

@@ -627,24 +627,27 @@ test("cases: size / lighting / color read from titles; models only keep matching
   assert.equal(ok("Zalman T6 ATX Mid Tower Case", "ARGB PC case"), false);
 });
 
-test("deal alerts: great deals from saved listings, each sent once, with est. profit", async () => {
+test("deal alerts: great deals from saved listings, each sent once, no est. profit or FlipScout prefix", async () => {
   const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const { findGreatDeals, sendAlerts } = await import("./deal-alerts.mjs");
   const dir = mkdtempSync(join(tmpdir(), "fs-alerts-"));
   mkdirSync(join(dir, "models"));
-  const L = (t, p, c = "used") => ({ id: t + p, title: t, totalPrice: p, itemPrice: p, condition: c, url: "https://www.ebay.com/itm/" + (100000000000 + p), source: "eBay", marketplace: "ebay" });
-  writeFileSync(join(dir, "models", "rtx-5060.json"), JSON.stringify({ searchedAt: new Date().toISOString(), results: [L("ZOTAC RTX 5060 8GB", 260), L("RTX 5060 8GB a", 340), L("RTX 5060 8GB b", 350), L("RTX 5060 8GB c", 360), L("RTX 5060 8GB d", 370)] }));
+  const L = (t, p, c = "used") => ({ id: t + p, title: t, totalPrice: p, itemPrice: p, condition: c, url: "https://www.ebay.com/itm/" + (100000000000 + p), source: "eBay", marketplace: "ebay", sellerFeedback: 99.8 });
+  writeFileSync(join(dir, "models", "rtx-5060.json"), JSON.stringify({ searchedAt: new Date().toISOString(), results: [L("ZOTAC RTX 5060 8GB", 260), L("RTX 5060 8GB a", 400), L("RTX 5060 8GB b", 410), L("RTX 5060 8GB c", 420), L("RTX 5060 8GB d", 430)] }));
   const deals = await findGreatDeals(dir);
   assert.equal(deals.length, 1);
-  assert.equal(deals[0].profit, 90, "used market $350 (median of 5 used) − $260");
+  assert.equal(deals[0].market, 400, "resale = 35th percentile of used listings, not the $410 median");
+  assert.equal(deals[0].profit, 76, "$400 less 13% fees and $12 shipping − $260");
   const posts = [];
   const fakeFetch = async (url, opts) => { posts.push({ url, opts }); return { ok: true }; };
   const noon = new Date("2026-10-13T16:00:00Z");
   const first = await sendAlerts(deals, { topic: "t", fetchImpl: fakeFetch, now: noon });
   assert.equal(first.sent.length, 1);
-  assert.match(posts[0].opts.body, /Est\. profit ~\$90/);
+  assert.doesNotMatch(posts[0].opts.body, /profit/i, "no estimated-profit line");
+  assert.equal(posts[0].opts.headers.Title, "RTX 5060 $260", "no 'FlipScout deal:' prefix");
+  assert.match(posts[0].opts.body, /^\$260 incl\. shipping · resale ~\$400 \(35% under\)\nZOTAC RTX 5060 8GB$/);
   assert.equal(posts[0].opts.headers.Click, deals[0].url);
   const again = await sendAlerts(deals, { topic: "t", alerted: first.sent, fetchImpl: fakeFetch, now: noon });
   assert.equal(again.sent.length, 0, "never alerted twice");
@@ -681,30 +684,30 @@ test("deal alerts: ranked by value, mixed part types, ❗ on great deals", async
   const r = await sendAlerts(deals, { topic: "t", fetchImpl: fakeFetch, now: noon });
   const fams = r.log.map(x => x.f);
   assert.equal(fams.filter(f => f === "ssd").length, 2, "SSD sections share one family, 2 per batch");
-  assert.equal(fams.filter(f => f === "gpu").length, 2);
+  assert.equal(fams.filter(f => f === "gpu").length, 3, "GPUs get 3 per batch");
   assert.deepEqual(new Set(fams), new Set(["ssd", "gpu", "psu", "mobo", "cpu"]));
   assert.equal(posts[0].headers.Tags, "exclamation,moneybag", "great deal first, with ❗");
   assert.equal(posts[0].headers.Priority, "high");
   assert.match(posts[0].body, /^Great deal!/);
   assert.equal(posts[1].headers.Tags, "moneybag");
   // A family that already had its day's alerts only gets great deals.
-  const recent = Array.from({ length: 6 }, () => ({ f: "gpu", at: noon.toISOString() }));
+  const recent = Array.from({ length: 14 }, () => ({ f: "gpu", at: noon.toISOString() }));
   const later = await sendAlerts(deals, { topic: "t", fetchImpl: fakeFetch, now: noon, recent });
   assert.deepEqual(later.sent.filter(k => k.startsWith("gpu")), ["gpugreat"]);
 });
 
-test("deal alerts: skip anything over its MSRP (GPUs over $500 are fine)", async () => {
+test("deal alerts: GPUs over launch MSRP still alert when far under the used market (Natalie, Dec 2026)", async () => {
   const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const { findGreatDeals } = await import("./deal-alerts.mjs");
   const dir = mkdtempSync(join(tmpdir(), "fs-alerts2-"));
   mkdirSync(join(dir, "models"));
-  const L = (t, p) => ({ id: t + p, title: t, totalPrice: p, itemPrice: p, condition: "used", url: "https://www.ebay.com/itm/" + (200000000000 + p), source: "eBay", marketplace: "ebay" });
+  const L = (t, p) => ({ id: t + p, title: t, totalPrice: p, itemPrice: p, condition: "used", url: "https://www.ebay.com/itm/" + (200000000000 + p), source: "eBay", marketplace: "ebay", sellerFeedback: 99.8 });
   writeFileSync(join(dir, "models", "rtx-4070.json"), JSON.stringify({ msrp: 599, results: [L("RTX 4070 12GB", 569), L("RTX 4070 12GB a", 760), L("RTX 4070 12GB b", 770), L("RTX 4070 12GB c", 780), L("RTX 4070 12GB d", 790)] }));
-  writeFileSync(join(dir, "models", "rtx-5060.json"), JSON.stringify({ msrp: 299, results: [L("RTX 5060 8GB", 320), L("RTX 5060 8GB a", 420), L("RTX 5060 8GB b", 430), L("RTX 5060 8GB c", 440), L("RTX 5060 8GB d", 450)] }));
+  writeFileSync(join(dir, "models", "rtx-5060.json"), JSON.stringify({ msrp: 299, results: [L("RTX 5060 8GB", 300), L("RTX 5060 8GB a", 420), L("RTX 5060 8GB b", 430), L("RTX 5060 8GB c", 440), L("RTX 5060 8GB d", 450)] }));
   const deals = await findGreatDeals(dir);
-  assert.deepEqual(deals.map(d => d.model), ["RTX 4070"], "the $569 4070 (under its $599 MSRP) alerts; the $320 5060 (over $299 MSRP) doesn't");
+  assert.deepEqual(deals.map(d => d.model).sort(), ["RTX 4070", "RTX 5060"], "the $300 5060 is over its $299 MSRP but 29% under its $420 resale");
 });
 
 test("newegg: search-page JSON becomes real listings and combo deals", async () => {
@@ -849,41 +852,36 @@ test("Xeon / X99: each model keeps only its kind of listing", () => {
   assert.equal(combo("Xeon E5-2697 v4 + X99 Motherboard + 64GB DDR4 ECC + 512GB SSD", "X99 Xeon combo kit DDR4 ECC"), false, "SSD thrown in");
 });
 
-test("Xeon alerts: CPUs, boards, ECC RAM and combos vs their parts, ranked by price-to-performance, ❗ on the best", async () => {
+test("Xeon / Intel: no Intel CPU, X99 board or Xeon combo alerts; ECC RAM only as bulk lots", async () => {
   const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const { modelPath } = await import("../api/_lib/snapshots.js");
-  const { findGreatDeals, alertMessage, valueScore } = await import("./deal-alerts.mjs");
+  const { findGreatDeals, alertMessage } = await import("./deal-alerts.mjs");
+  const { xeonSections } = await import("./xeon-deals.mjs");
   const dir = mkdtempSync(join(tmpdir(), "fs-xeon-"));
   mkdirSync(join(dir, "models"));
   let n = 0;
-  const L = (t, p) => ({ id: t + p, title: t, totalPrice: p, itemPrice: p, condition: "used", url: "https://www.ebay.com/itm/" + (200000000000 + n++), source: "eBay", marketplace: "ebay" });
+  const L = (t, p) => ({ id: t + p, title: t, totalPrice: p, itemPrice: p, condition: "used", url: "https://www.ebay.com/itm/" + (200000000000 + n++), source: "eBay", marketplace: "ebay", sellerFeedback: 99.8 });
   const save = (name, results) => writeFileSync(join(dir, modelPath(name)), JSON.stringify({ searchedAt: new Date().toISOString(), results }));
-  // E5-2680 v4 market: lower third of 15,30,32,34,36,38,40 → $32. $15 is 53% under.
   save("Xeon E5-2680 v4", [...[30, 32, 34, 36, 38, 40].map(p => L("Intel Xeon E5-2680 v4 14-Core CPU", p)), L("Intel Xeon E5-2680 v4 SR2N7 CPU", 15)]);
-  // Chinese X99 boards ~$70.
-  save("X99 LGA 2011-3 motherboard", [60, 65, 70, 75, 80].map(p => L("HUANANZHI X99 F8D Motherboard LGA 2011-3", p)));
+  save("X99 LGA 2011-3 motherboard", [60, 65, 70, 75, 80, 20].map(p => L("HUANANZHI X99 F8D Motherboard LGA 2011-3", p)));
   // 16GB ECC sticks ~$1.22/GB (median incl. the lot).
   save("16GB DDR4 ECC RDIMM", [...[18, 19, 20, 21, 22].map(p => L("Samsung 16GB DDR4 2400 ECC REG RDIMM", p)), L("Lot of 4 Hynix 16GB DDR4 2133 ECC Registered RDIMM", 48)]);
-  // Combo parts: $32 + $70 + 64GB × ~$1.22 = $180; $95 is 47% under.
   save("X99 Xeon combo with ECC RAM", [L("X99 Motherboard Combo Kit Xeon E5-2680 V4 + 64GB (4x16GB) DDR4 ECC REG", 95)]);
+  // The Xeon sections still find these (the site shows them)…
+  const xs = await xeonSections(async p => { try { return JSON.parse((await import("node:fs")).readFileSync(join(dir, p), "utf8")); } catch { return null; } });
+  assert.ok(xs.xeoncpu.listings.length && xs.xeoncombo.listings.length);
+  // …but only the 4-stick ECC lot alerts.
   const deals = await findGreatDeals(dir);
-  const by = id => deals.filter(d => d.sectionId === id);
-  assert.deepEqual(by("xeoncpu").map(d => d.price), [15]);
-  assert.equal(by("xeoncpu")[0].market, 32);
-  assert.equal(by("xeoncpu")[0].great, false, "53% under but only $17 profit");
-  assert.deepEqual(by("eccram").map(d => d.model), ["64GB DDR4 ECC (4×16GB)"]);
-  assert.equal(by("eccram")[0].great, true, "$48 for 64GB worth ~$80");
-  const combo = by("xeoncombo")[0];
-  assert.equal(combo.market, 180);
-  assert.equal(combo.great, true);
-  assert.equal(combo.family, "xeoncombo");
-  const msg = alertMessage(combo);
-  assert.equal(msg.headers.Tags, "exclamation,moneybag");
-  assert.match(msg.body, /parts sold separately ~\$180/);
-  assert.match(msg.body, /17,600 PassMark · 185 pts\/\$/);
-  assert.ok(by("xeoncpu")[0].score > valueScore(53, 17) + 10, "pts/$ bonus ranks a cheap 14-core high");
+  assert.deepEqual(deals.map(d => d.sectionId), ["eccram"]);
+  assert.equal(deals[0].model, "64GB DDR4 ECC (4×16GB)");
+  assert.equal(deals[0].market, 78);
+  assert.equal(deals[0].itemProfit, 17.36, "$78 less 13% fees and $2.50 shipping − $48");
+  assert.equal(deals[0].great, false, "38% under, but under $20 after fees");
+  const msg = alertMessage(deals[0]);
+  assert.equal(msg.headers.Title, "64GB DDR4 ECC (4x16GB) $48", "ASCII title");
+  assert.equal(msg.headers.Tags, "moneybag");
 });
 
 test("price target: any RX 580 8GB at $65 or less alerts, ahead of other deals and outside the family limits", async () => {
@@ -895,7 +893,7 @@ test("price target: any RX 580 8GB at $65 or less alerts, ahead of other deals a
   const dir = mkdtempSync(join(tmpdir(), "fs-target-"));
   mkdirSync(join(dir, "models"));
   let n = 0;
-  const L = (t, p) => ({ id: t + p, title: t, totalPrice: p, itemPrice: p, condition: "used", url: "https://www.ebay.com/itm/" + (300000000000 + n++), source: "eBay", marketplace: "ebay" });
+  const L = (t, p) => ({ id: t + p, title: t, totalPrice: p, itemPrice: p, condition: "used", url: "https://www.ebay.com/itm/" + (300000000000 + n++), source: "eBay", marketplace: "ebay", sellerFeedback: 99.8 });
   writeFileSync(join(dir, modelPath("RX 580 8GB")), JSON.stringify({ searchedAt: new Date().toISOString(), results: [70, 72, 75, 78, 80].map(p => L("Sapphire Pulse RX 580 8GB", p)).concat([L("XFX RX 580 8GB GTS", 58), L("MSI RX 580 8GB Armor", 60), L("RX 580 8GB", 66), L("RX 580 8GB cheap", 12)]) }));
   const deals = await findGreatDeals(dir);
   const targets = deals.filter(d => d.target);
@@ -906,7 +904,7 @@ test("price target: any RX 580 8GB at $65 or less alerts, ahead of other deals a
   const recent = Array.from({ length: 10 }, () => ({ f: "target", at: noon.toISOString() }));
   const r = await sendAlerts(deals, { topic: "t", fetchImpl: async (u, o) => { posts.push(o); return { ok: true }; }, now: noon, recent });
   assert.equal(r.sent.filter(k => targets.some(t => t.key === k)).length, 2);
-  assert.match(posts[0].headers.Title, /^FlipScout target: RX 580 8GB \$58/);
+  assert.equal(posts[0].headers.Title, "RX 580 8GB $58");
   assert.match(posts[0].body, /under your \$65 target · used market ~\$70/);
 });
 
@@ -919,7 +917,7 @@ test("price target: 16GB DDR4 ECC 2400+ (2×8GB or 4×4GB) at $40 or less", asyn
   const dir = mkdtempSync(join(tmpdir(), "fs-ecc-"));
   mkdirSync(join(dir, "models"));
   let n = 0;
-  const L = (t, p) => ({ id: t + p, title: t, totalPrice: p, itemPrice: p, condition: "used", url: "https://www.ebay.com/itm/" + (400000000000 + n++), source: "eBay", marketplace: "ebay" });
+  const L = (t, p) => ({ id: t + p, title: t, totalPrice: p, itemPrice: p, condition: "used", url: "https://www.ebay.com/itm/" + (400000000000 + n++), source: "eBay", marketplace: "ebay", sellerFeedback: 99.8 });
   writeFileSync(join(dir, modelPath("16GB (2x8GB) DDR4 ECC 2400")), JSON.stringify({ results: [
     L("Samsung 16GB (2x8GB) DDR4 2400MHz PC4-19200 ECC Registered RDIMM", 32),
     L("2x 8GB PC4-2400T DDR4 ECC REG Hynix", 26),
@@ -935,31 +933,174 @@ test("price target: 16GB DDR4 ECC 2400+ (2×8GB or 4×4GB) at $40 or less", asyn
   assert.deepEqual(t, [18, 22, 26, 32, 38], "2133 is too slow, 4×8GB isn't 16GB, $44 is over");
 });
 
-test("price target: SSDs 450GB+ at $40 or less per drive, singles or lots, 8 a day", async () => {
+test("SSDs: NVMe 500GB ≤ $40, 1TB ≤ $90, 2TB ≤ $180; SATA under $50; per drive for lots; 2 a batch, 6 a day", async () => {
   const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const { modelPath } = await import("../api/_lib/snapshots.js");
-  const { findGreatDeals, sendAlerts } = await import("./deal-alerts.mjs");
+  const { findGreatDeals, sendAlerts, ssdInterface } = await import("./deal-alerts.mjs");
   const dir = mkdtempSync(join(tmpdir(), "fs-ssd-"));
   mkdirSync(join(dir, "models"));
   let n = 0;
-  const L = (t, p) => ({ id: t + p, title: t, totalPrice: p, itemPrice: p, condition: "used", url: "https://www.ebay.com/itm/" + (500000000000 + n++), source: "eBay", marketplace: "ebay" });
+  const L = (t, p) => ({ id: t + p, title: t, totalPrice: p, itemPrice: p, condition: "used", url: "https://www.ebay.com/itm/" + (500000000000 + n++), source: "eBay", marketplace: "ebay", sellerFeedback: 99.8 });
   writeFileSync(join(dir, modelPath("500GB SSD")), JSON.stringify({ results: [
-    L("Samsung 860 EVO 500GB SATA SSD", 30), L("WD Blue SN570 1TB NVMe SSD", 39), L("Crucial MX500 1TB SATA SSD", 45),
-    L("Kingston 240GB SATA SSD", 12), L("Samsung 870 EVO 500GB SSD", 5)
+    L("Samsung 860 EVO 500GB SATA SSD", 45), L("Crucial MX500 500GB SATA SSD", 50),
+    L("WD Blue SN570 500GB NVMe SSD", 40), L("WD Blue SN580 500GB NVMe M.2 SSD", 41),
+    L("Kingston 240GB SATA SSD", 12), L("Samsung 870 EVO 500GB SSD", 5),
+    L("500GB SATA 2.5 Hard Drive HDD VARIOUS BRANDS NOT SSD", 20), L("0% LIFE - Sabrent 500GB Rocket Nvme PCIe 4.0 M.2 SSD", 30)
   ] }));
-  writeFileSync(join(dir, modelPath("SSD lot")), JSON.stringify({ results: [L("Lot of 5 Crucial 500GB SSD", 150), L("Lot of 4 512GB NVMe SSD", 180)] }));
-  const t = (await findGreatDeals(dir)).filter(d => d.sectionId === "target");
-  assert.deepEqual(t.map(d => d.model).sort(), ["1TB SSD", "500GB SSD", "500GB SSD ×5"].sort(), "$45/drive, 240GB, $5 bait and $45/drive lot are out");
+  writeFileSync(join(dir, modelPath("1TB SSD")), JSON.stringify({ results: [
+    L("WD Black SN770 1TB NVMe SSD", 89), L("Samsung 980 1TB NVMe SSD", 95), L("Samsung 970 EVO Plus 1TB M.2", 85),
+    L("Crucial MX500 1TB SATA SSD", 49), L("Samsung 870 EVO 1TB 2.5 SATA SSD", 60)
+  ] }));
+  writeFileSync(join(dir, modelPath("2TB NVMe SSD")), JSON.stringify({ results: [L("Samsung 990 Pro 2TB NVMe SSD", 179), L("Crucial P3 2TB NVMe SSD", 185), L("Samsung 990 Pro 4TB NVMe SSD", 150)] }));
+  writeFileSync(join(dir, modelPath("SSD lot")), JSON.stringify({ results: [L("Lot of 5 Crucial 500GB SSD", 200), L("Lot of 4 512GB NVMe SSD", 180), L("Lot of 4 WD 1TB NVMe SSD", 340)] }));
+  const t = (await findGreatDeals(dir)).filter(d => d.sectionId === "ssd");
+  assert.deepEqual(t.map(d => d.title + " $" + d.price).sort(), [
+    "Crucial MX500 1TB SATA SSD $49", "Lot of 4 WD 1TB NVMe SSD $340", "Lot of 5 Crucial 500GB SSD $200",
+    "Samsung 860 EVO 500GB SATA SSD $45", "Samsung 970 EVO Plus 1TB M.2 $85", "Samsung 990 Pro 2TB NVMe SSD $179",
+    "WD Black SN770 1TB NVMe SSD $89", "WD Blue SN570 500GB NVMe SSD $40"
+  ].sort(), "over the limit, 240GB/4TB, $5 bait, HDDs and 0%-life drives are out");
+  assert.equal(ssdInterface("Samsung 970 EVO Plus 1TB M.2"), "nvme");
+  assert.equal(ssdInterface("WD Blue 1TB M.2 SATA SSD"), "sata");
   const lot = t.find(d => d.count === 5);
-  assert.equal(lot.perUnit, 30);
+  assert.equal(lot.perUnit, 40);
+  assert.equal(lot.model, "500GB SATA SSD x5");
   const posts = [];
-  const r = await sendAlerts(t, { topic: "x", fetchImpl: async (u, o) => { posts.push(o); return { ok: true }; }, now: new Date("2026-10-13T16:00:00Z") });
-  assert.equal(r.sent.length, 2, "2 per batch like any family");
-  assert.match(posts[0].headers.Title, /1TB SSD \$39/, "cheapest per 500GB first");
-  await sendAlerts([lot], { topic: "x", fetchImpl: async (u, o) => { posts.push(o); return { ok: true }; }, now: new Date("2026-10-13T16:00:00Z") });
-  assert.match(posts.at(-1).body, /\$150 incl\. shipping = \$30 per drive · at or under your \$40 per drive target/);
-  const full = Array.from({ length: 8 }, () => ({ f: "target:SSD 450GB+", at: "2026-10-13T15:00:00Z" }));
-  assert.equal((await sendAlerts(t, { topic: "x", fetchImpl: async () => ({ ok: true }), now: new Date("2026-10-13T16:00:00Z"), recent: full })).sent.length, 0, "8 a day");
+  const noon = new Date("2026-10-13T16:00:00Z");
+  const r = await sendAlerts(t, { topic: "x", fetchImpl: async (u, o) => { posts.push(o); return { ok: true }; }, now: noon });
+  assert.equal(r.sent.length, 2, "2 SSDs per batch");
+  await sendAlerts([lot], { topic: "x", fetchImpl: async (u, o) => { posts.push(o); return { ok: true }; }, now: noon });
+  assert.equal(posts.at(-1).headers.Title, "500GB SATA SSD x5 $200");
+  assert.match(posts.at(-1).body, /^\$200 incl\. shipping = \$40 per drive · under \$50 per drive\n/);
+  const full = Array.from({ length: 6 }, () => ({ f: "ssd", at: "2026-10-13T15:00:00Z" }));
+  assert.equal((await sendAlerts(t, { topic: "x", fetchImpl: async () => ({ ok: true }), now: noon, recent: full })).sent.length, 0, "6 a day");
+});
+
+// ---- Dec 2026 alert rules ---------------------------------------------------
+const alertDir = async (prefix, models) => {
+  const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { modelPath } = await import("../api/_lib/snapshots.js");
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  mkdirSync(join(dir, "models"));
+  for (const [name, results] of Object.entries(models)) writeFileSync(join(dir, modelPath(name)), JSON.stringify({ searchedAt: new Date().toISOString(), results }));
+  return dir;
+};
+let alertN = 0;
+const AL = (t, p, c = "used", extra = {}) => ({ id: t + p + alertN, title: t, totalPrice: p, itemPrice: p, condition: c, url: "https://www.ebay.com/itm/" + (700000000000 + alertN++), source: "eBay", marketplace: "ebay", sellerFeedback: 99.8, ...extra });
+
+test("motherboards: AM4 only (never Intel), B550 only under $70", async () => {
+  const { findGreatDeals, isIntelBoard } = await import("./deal-alerts.mjs");
+  const dir = await alertDir("fs-mobo-", {
+    "B550 AM4 motherboard": [...[120, 125, 130, 135, 140].map(p => AL("MSI B550 Tomahawk AM4 ATX Motherboard", p)), AL("ASUS Prime B550M-A AM4 Motherboard", 69.99), AL("Gigabyte B550 Aorus Elite AM4 Motherboard", 85)],
+    "X570 AM4 motherboard": [...[190, 195, 200, 205, 210].map(p => AL("Asus TUF X570-Plus AM4 Motherboard", p)), AL("Asus Prime X570-P AM4 ATX Motherboard", 95)],
+    "B760 LGA1700 motherboard": [...[120, 125, 130, 135, 140].map(p => AL("MSI PRO B760-P WIFI LGA1700 Motherboard", p)), AL("MSI PRO B760M-E LGA1700 Motherboard", 45)]
+  });
+  const prices = (await findGreatDeals(dir)).filter(d => d.sectionId === "mobo").map(d => d.price).sort((a, b) => a - b);
+  assert.deepEqual(prices, [69.99, 95], "$85 B550 is over $70; the $45 B760 is Intel");
+  assert.equal(isIntelBoard("ASRock B450M Pro4 AM4", "B450 AM4 motherboard"), false);
+  assert.equal(isIntelBoard("Intel B460 board AM4 listing", "B450 AM4 motherboard"), true);
+  assert.equal(isIntelBoard("HUANANZHI X99 F8D", "X99 LGA 2011-3 motherboard"), true);
+});
+
+test("GPUs: no RX 5500 XT; junk listings (laptop chips, read description, local pickup) never alert", async () => {
+  const { findGreatDeals, isJunk } = await import("./deal-alerts.mjs");
+  const dir = await alertDir("fs-gpu-", {
+    "RX 5500 XT 8GB": [...[230, 240, 245, 250, 255].map(p => AL("Sapphire RX 5500 XT 8GB", p)), AL("MSI RX 5500 XT 8GB Gaming X", 110)],
+    "GTX 1660 Ti": [...[180, 190, 195, 200, 210].map(p => AL("EVGA GTX 1660 Ti 6GB", p)), AL("Genuine Nvidia GTX 1660Ti Video Card 6GB VRam N18E-G0-A1", 90), AL("Zotac GTX 1660 Ti 6GB", 120)]
+  });
+  const deals = await findGreatDeals(dir);
+  assert.deepEqual(deals.map(d => d.title), ["Zotac GTX 1660 Ti 6GB"]);
+  for (const t of ["RX 5500 XT 8GB GIGABYTE (READ DESCRIPTION)", "Local Pickup Only! Dell RTX 4060 Ti 8GB", "AMD Ryzen 9 5950X [DELL/ALIENWARE PSB LOCKED]", "RTX 3070 for parts not working"]) assert.equal(isJunk(t), true, t);
+  assert.equal(isJunk("EVGA RTX 3070 XC3 Ultra 8GB tested working"), false);
+});
+
+test("PSUs: 650W only under $32", async () => {
+  const { findGreatDeals } = await import("./deal-alerts.mjs");
+  const dir = await alertDir("fs-psu-", {
+    "650W PSU": [...[75, 78, 80, 82, 85].map(p => AL("EVGA 650 BQ 650W 80+ Bronze Power Supply", p, "new")), AL("Montech BETA 650 Watt 80 Plus Bronze Power Supply", 41.98, "new"), AL("Thermaltake Smart 650W 80+ White Power Supply", 31.99, "new")],
+    "550W PSU": [...[60, 62, 64, 66, 68].map(p => AL("Corsair CV550 550W 80+ Bronze Power Supply", p, "new")), AL("Rosewill VNW 550W 80+ White Power Supply", 35.97, "new")]
+  });
+  const got = (await findGreatDeals(dir)).filter(d => d.family === "psu").map(d => d.price).sort((a, b) => a - b);
+  assert.deepEqual(got, [31.99], "the $41.98 650W is over $32; the $35.97 550W only makes ~$5 after fees and $15 shipping");
+});
+
+test("CPUs: AM4 Ryzen under $100, no Ryzen 3, no Ryzen 5 1600, no Intel", async () => {
+  const { findGreatDeals } = await import("./deal-alerts.mjs");
+  const dir = await alertDir("fs-cpu-", {
+    "Ryzen 7 5700X": [...[130, 135, 140, 145, 150, 155].map(p => AL("AMD Ryzen 7 5700X 8-Core", p)), AL("AMD Ryzen 7 5700X CPU", 95), AL("AMD Ryzen 7 5700X tray", 101)],
+    "Ryzen 5 1600": [...[50, 55, 60, 62, 65].map(p => AL("AMD Ryzen 5 1600 6-Core", p)), AL("AMD Ryzen 5 1600 AF", 30)],
+    "Ryzen 3 3300X": [...[90, 95, 100, 105, 110].map(p => AL("AMD Ryzen 3 3300X", p)), AL("AMD Ryzen 3 3300X CPU", 50)],
+    "i5-12400F": [...[90, 95, 100, 105, 110].map(p => AL("Intel Core i5-12400F", p)), AL("Intel Core i5-12400F CPU", 55)]
+  });
+  const deals = (await findGreatDeals(dir)).filter(d => d.family === "cpu");
+  assert.deepEqual(deals.map(d => d.price), [95], "$101 is over $100; 1600, Ryzen 3 and Intel never alert");
+});
+
+test("bulk RAM: 4+ desktop DDR4 sticks under $60 per 2 sticks; 2-stick kits and assorted lots don't count", async () => {
+  const { findGreatDeals, ramLotInfo } = await import("./deal-alerts.mjs");
+  // Used 8GB sticks ~$40 each (singles and 2×8GB kits), 16GB ~$70.
+  const dir = await alertDir("fs-ram-", {
+    "8GB DDR4 3200": [38, 39, 40, 41, 42].map(p => AL("Corsair Vengeance 8GB DDR4 3200 Desktop RAM", p)),
+    "16GB DDR4 3200": [...[78, 80, 82].map(p => AL("G.Skill 16GB (2x8GB) DDR4 3200", p)), AL("Micron 16GB (2x8GB) DDR4 3200MHz bulk", 54)],
+    "32GB DDR4 3200": [136, 140, 144, 148, 150].map(p => AL("Crucial 32GB (2x16GB) DDR4 3200", p)),
+    "8GB DDR4 RAM lot": [AL("Lot of 8 Mixed Brand 8GB DDR4 2666 Desktop RAM", 200), AL("Lot of 4 Kingston 8GB DDR4 3200 Desktop", 125), AL("Variety DDR4 DIMM Desktop RAM Assorted Mixed Lot, 4-8GB", 73), AL("Lot of 6 Samsung 8GB DDR4 SODIMM laptop", 60)],
+    "16GB DDR4 RAM lot": [AL("Lot of 4 SK Hynix 16GB DDR4 3200 desktop RAM", 110)]
+  });
+  const deals = (await findGreatDeals(dir)).filter(d => d.family === "ram");
+  assert.deepEqual(deals.map(d => d.model).sort(), ["4x16GB DDR4 lot", "8x8GB DDR4 lot"], "$62.50 per pair is over; 2-stick 'bulk' kit, assorted lot and laptop RAM are out");
+  const lot = deals.find(d => d.count === 8);
+  assert.equal(lot.perUnit, 25);
+  assert.equal(lot.market, 39, "35th percentile of ~$38–42 sticks");
+  assert.deepEqual(ramLotInfo("Kingston 32GB (4x8GB) DDR4-2666"), { sticks: 4, size: 8, gb: 32 });
+  assert.deepEqual(ramLotInfo("Lot of 3 32GB (2x16GB) DDR4 3200 kits"), { sticks: 6, size: 16, gb: 96 });
+  assert.equal(ramLotInfo("Lot of 4 8GB DDR4 ECC REG server RAM"), null);
+});
+
+test("ntfy: 'Listed N min ago' from eBay's listing date; plain-ASCII titles", async () => {
+  const { alertMessage, listedAgo } = await import("./deal-alerts.mjs");
+  const now = new Date("2026-12-06T20:00:00Z");
+  assert.equal(listedAgo("2026-12-06T19:48:00Z", now), "Listed 12 min ago");
+  assert.equal(listedAgo("2026-12-06T17:00:00Z", now), "Listed 3 h ago");
+  assert.equal(listedAgo(null, now), null);
+  const m = alertMessage({ model: "8x8GB DDR4 lot", price: 200, perUnit: 25, count: 8, unitLabel: " per stick", limit: "under $60 per 2 sticks", market: 40, underPct: 38, title: "Lot of 8 8GB DDR4", url: "https://www.ebay.com/itm/1", freshness: "2026-12-06T19:48:00Z", great: false }, now);
+  assert.equal(m.headers.Title, "8x8GB DDR4 lot $200");
+  assert.equal(m.body, "$200 incl. shipping = $25 per stick · under $60 per 2 sticks · resale ~$40 per stick (38% under)\nListed 12 min ago\nLot of 8 8GB DDR4");
+});
+
+test("deal watcher: GPUs, bulk RAM and CPUs every cycle; the rest take turns", async () => {
+  const { watchTypesFor, WATCH_TYPES, WATCH_CORE } = await import("./build-snapshots.mjs");
+  const seen = new Set();
+  for (let i = 0; i < 4; i++) { const t = watchTypesFor(i); assert.equal(t.length, 5); assert.deepEqual(t.slice(0, 3), WATCH_CORE); t.forEach(x => seen.add(x)); }
+  assert.deepEqual([...seen].sort(), Object.keys(WATCH_TYPES).sort(), "every type within 4 cycles (12 min)");
+  const { evaluateListing } = await import("../api/_lib/matching.js");
+  assert.equal(evaluateListing({ title: "Lot of 4 SK Hynix 16GB DDR4 3200 desktop RAM", query: "16GB DDR4 RAM lot", category: "RAM / Memory" }).ok, true);
+  assert.equal(evaluateListing({ title: "Lot of 4 Kingston 8GB DDR4 3200", query: "16GB DDR4 RAM lot", category: "RAM / Memory" }).ok, false);
+  assert.equal(evaluateListing({ title: "Lot of 4 Kingston 8GB DDR4 3200", query: "8GB DDR4 RAM lot", category: "RAM / Memory" }).ok, true);
+});
+
+test("alerts: re-alert only on a 10%+ price drop; risky sellers skipped; resale = 35th percentile", async () => {
+  const { sendAlerts, riskySeller, resaleValue, keepPrices } = await import("./deal-alerts.mjs");
+  const noon = new Date("2026-10-13T16:00:00Z");
+  const d = { key: "https://www.ebay.com/itm/1", family: "gpu", url: "https://www.ebay.com/itm/1", title: "RTX 3070", model: "RTX 3070", price: 250, market: 330, underPct: 24, itemProfit: 25, score: 40 };
+  const posts = [];
+  const f = async (u, o) => { posts.push(o); return { ok: true }; };
+  const first = await sendAlerts([d], { topic: "t", fetchImpl: f, now: noon });
+  assert.deepEqual(first.prices, { [d.url]: 250 });
+  const opts = { topic: "t", fetchImpl: f, now: noon, alerted: first.sent, alertedPrices: first.prices };
+  assert.equal((await sendAlerts([{ ...d, price: 235 }], opts)).sent.length, 0, "6% lower isn't a real drop");
+  const drop = await sendAlerts([{ ...d, price: 220 }], opts);
+  assert.equal(drop.sent.length, 1);
+  assert.equal(posts.at(-1).headers.Title, "RTX 3070 $220 (price drop)");
+  assert.match(posts.at(-1).body, /Price drop: was \$250 when first alerted/);
+  assert.deepEqual(keepPrices({ a: 1, b: 2 }, ["b"]), { b: 2 });
+  assert.equal(riskySeller({ marketplace: "ebay", sellerFeedback: 92, totalPrice: 40 }), true);
+  assert.equal(riskySeller({ marketplace: "ebay", sellerFeedback: null, totalPrice: 300 }), true, "no feedback on a $300 item");
+  assert.equal(riskySeller({ marketplace: "ebay", sellerFeedback: 100, sellerScore: 2, totalPrice: 300 }), true);
+  assert.equal(riskySeller({ marketplace: "ebay", sellerFeedback: null, totalPrice: 40 }), false);
+  assert.equal(riskySeller({ marketplace: "ebay", sellerFeedback: 99.5, sellerScore: 800, totalPrice: 300 }), false);
+  assert.equal(resaleValue([100, 110, 120, 130, 140, 150]), 110);
+  assert.equal(resaleValue([100, 110]), null, "needs 5 comps");
 });

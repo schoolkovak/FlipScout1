@@ -50,7 +50,7 @@ export async function xeonSections(read) {
   const allGb = Object.values(perGb).flat();
   const ramMarket = stick => (perGb[stick]?.length >= MIN_COMPS ? { m: median(perGb[stick]), n: perGb[stick].length } : allGb.length >= MIN_COMPS ? { m: median(allGb), n: allGb.length } : null);
 
-  const base = x => ({ id: x.id, title: x.title, source: x.source, marketplace: x.marketplace, condition: x.condition, totalPrice: x.totalPrice, url: x.url, image: x.image || null });
+  const base = x => ({ id: x.id, title: x.title, source: x.source, marketplace: x.marketplace, condition: x.condition, totalPrice: x.totalPrice, url: x.url, image: x.image || null, freshness: x.freshness || null, sellerFeedback: x.sellerFeedback ?? null, sellerScore: x.sellerScore ?? null });
   const out = Object.fromEntries(Object.entries(XEON_SECTIONS).map(([id, title]) => [id, { title, listings: [] }]));
   const add = (id, listing, price, market) => {
     if (!market?.m || price < market.m * 0.4) return; // bait / wrong-item prices

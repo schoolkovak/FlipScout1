@@ -10,7 +10,7 @@ function slim(x, extra = {}) {
   return {
     id: x.id, title: x.title, source: x.source, marketplace: x.marketplace, condition: x.condition,
     itemPrice: x.itemPrice, shipping: x.shipping, shippingKnown: x.shippingKnown, shippingEstimated: x.shippingEstimated || false, totalPrice: x.totalPrice,
-    url: x.url, image: x.image || null, ...extra
+    url: x.url, image: x.image || null, freshness: x.freshness || null, sellerFeedback: x.sellerFeedback ?? null, sellerScore: x.sellerScore ?? null, ...extra
   };
 }
 

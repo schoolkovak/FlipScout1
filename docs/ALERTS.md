@@ -1,0 +1,23 @@
+# Deal alert rules (ntfy)
+
+Code: `scripts/deal-alerts.mjs` (rules, ranking, message), `scripts/build-snapshots.mjs` (watcher), `api/deals/search.js` (watch searches).
+
+| Part | Alerts when |
+|---|---|
+| Any deal | 20%+ under resale value, and $12+ profit and 12%+ return after eBay's 13% fee and shipping it out |
+| Resale value | 35th percentile of clean used eBay listings for that model (asking prices run above sold prices) |
+| GPUs | Used-market rules above (no launch-MSRP cap). Never RX 5500 XT |
+| CPUs | AM4 Ryzen under $100. No Ryzen 3, no Ryzen 5 1600 / 1600X / 1600 AF, no Intel |
+| Motherboards | AM4 only (never Intel, incl. X99). B550 under $70 |
+| RAM | Bulk only: 4+ desktop DDR4 sticks of 8GB+, under $60 per 2 sticks. ECC: lots of 4+ only (plus the 16GB ECC $40 build target) |
+| SSDs | Per drive: NVMe 500GB ≤ $40, 1TB ≤ $90, 2TB ≤ $180; SATA under $50. Also 20%+ under resale when known. No mSATA, Apple, HDDs |
+| PSUs | 650W under $32 |
+| Targets | RX 580 8GB ≤ $65; 16GB DDR4 ECC 2400+ (2×8 / 4×4) ≤ $40 |
+
+Never alerts: for parts / untested / locked (PSB, BIOS) / read-description / local-pickup-only listings, laptop GPU chips, sellers under 95% feedback, and $100+ items from sellers with no feedback or under 5 ratings.
+
+Limits: 15 per batch; per part type per batch / per day: GPU 3 / 14, RAM 3 / 12, SSD 2 / 6, others 2 / 6 (❗ great deals and targets skip the daily limit). A listing alerts once, or again if its price drops 10%+.
+
+Watcher: every 3 minutes, GPUs (`graphics card`), bulk RAM (`ddr4 lot`) and CPUs (`ryzen`) are searched newest-first; SSD, AM4 boards, `rtx`, `radeon`, `ddr4 desktop`, PSUs and cases take turns (2 a cycle). Each search alerts as soon as it's checked. ~1,700 eBay calls a day.
+
+Metrics in `state.json` runs: `watchByType` (seen / matched / alerts per search), `alertLatencyMin` and `alertLatencyMedianMin` (minutes from eBay listing to alert), `dealsByFamily`, `alertsByFamily`.

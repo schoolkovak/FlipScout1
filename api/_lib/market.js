@@ -656,7 +656,7 @@ function mapEbaySummaries(data) {
       // found by several searches is recognized as the same listing.
       title: x.title || "", url: ebayItemUrl(x.itemWebUrl), itemPrice: Number(x.price?.value || 0),
       shipping: shippingKnown ? Number(shipValue) : 0, shippingKnown,
-      structuredCondition: x.condition || "", sellerFeedback: Number(x.seller?.feedbackPercentage || 0) || null,
+      structuredCondition: x.condition || "", sellerFeedback: Number(x.seller?.feedbackPercentage || 0) || null, sellerScore: x.seller?.feedbackScore == null ? null : Number(x.seller.feedbackScore),
       freshness: x.itemCreationDate || null,
       // The seller's own photo of this listing (none → no image shown).
       image: x.image?.imageUrl || x.thumbnailImages?.[0]?.imageUrl || null
