@@ -99,6 +99,11 @@ export const MOBO_MAX = 70;
 export const B550_MAX = MOBO_MAX;
 // No RX 5500 XT alerts.
 const SKIP_GPU = /\b(?:rx ?)?5500 ?xt\b/;
+// No single-fan GPUs (Natalie, Dec 2026), when the title shows it: "single
+// fan", "1 fan", ITX cards, ASUS Phoenix, blower cards. A title that doesn't
+// say how many fans still alerts.
+const SINGLE_FAN = /\b(?:single|one|1) ?fans?\b|\bitx\b|\bphoenix\b|\bblower\b/;
+export const singleFanGpu = title => SINGLE_FAN.test(normalizeListingText(title));
 // 650W PSUs only under $32 shipped.
 export const PSU650_MAX = 32;
 // 750W PSUs only under $45 shipped.
@@ -144,7 +149,7 @@ const PC4 = { 19200: 2400, 21300: 2666, 23400: 2933, 25600: 3200 };
 const ramSpeed = title => Math.max(0, ...[...String(title).toLowerCase().matchAll(/(?:pc4[\s-]?)?\b(\d{4,5})(?=\s?(?:mhz|mt|t\b|[a-z]?\b))/g)].map(m => PC4[m[1]] || Number(m[1])).filter(n => n >= 2133 && n <= 3200));
 const ecc16 = title => { const r = classifyXeon(title); return r.type === "ram" && r.gb === 16 && (r.stick === 8 || r.stick === 4) && ramSpeed(title) >= 2400; };
 export const PRICE_TARGETS = [
-  { model: "RX 580 8GB", max: 65, min: 25 },
+  { model: "RX 580 8GB", max: 65, min: 25, gpu: true },
   { model: "16GB DDR4 ECC 2400+", models: ["16GB (2x8GB) DDR4 ECC 2400", "16GB (4x4GB) DDR4 ECC 2400", "DDR4 ECC RAM lot"], max: 40, min: 8, match: ecc16 }
 ];
 async function targetDeals(read) {
@@ -157,7 +162,7 @@ async function targetDeals(read) {
     for (const x of rows) {
       const price = x.totalPrice;
       // Under `min` is bait or a broken part the title doesn't admit to.
-      if (!x.url || !(price >= t.min && price <= t.max) || x.marketplace === "aliexpress" || isJunk(x.title) || riskySeller(x)) continue;
+      if (!x.url || !(price >= t.min && price <= t.max) || x.marketplace === "aliexpress" || isJunk(x.title) || riskySeller(x) || (t.gpu && singleFanGpu(x.title))) continue;
       const gain = market ? netProfit(market, price, "target") : 0;
       out.push({ key: x.url, sectionId: "target", family: "target", target: t.max, score: 1000 - price, great: false, itemProfit: gain, marketKind: "used", section: "Price target", title: x.title, price, market, underPct: market ? Math.round((market - price) / market * 100) : 0, profit: gain, url: x.url, model: t.model, image: x.image || null, freshness: x.freshness || null });
     }
@@ -359,6 +364,7 @@ export async function findGreatDeals(dataDir, { read: readOverride } = {}) {
       if (isJunk(x.title, family)) continue;
       if (id === "mobo" && (isIntelBoard(x.title, x.model) || !(x.totalPrice < MOBO_MAX))) continue;
       if (id === "gpu" && (SKIP_GPU.test(normalizeListingText(x.title + " " + x.model)))) continue;
+      if (family === "gpu" && singleFanGpu(x.title)) continue;
       if (family === "psu" && is650(x.title, x.watts) && !(x.totalPrice < PSU650_MAX)) continue;
       if (family === "psu" && isWatts(750, x.title, x.watts) && !(x.totalPrice < PSU750_MAX)) continue;
       // ECC RAM: bulk lots only (4+ sticks), under the bulk RAM price.

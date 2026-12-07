@@ -6,7 +6,7 @@ Code: `scripts/deal-alerts.mjs` (rules, ranking, message), `scripts/build-snapsh
 |---|---|
 | Any deal | 20%+ under resale value, and $12+ profit and 12%+ return after eBay's 13% fee and shipping it out |
 | Resale value | 35th percentile of clean used eBay listings for that model (asking prices run above sold prices) |
-| GPUs | Used-market rules above (no launch-MSRP cap). Never RX 5500 XT |
+| GPUs | Used-market rules above (no launch-MSRP cap). Never RX 5500 XT. No single-fan cards when the title shows it ("single fan", "1 fan", ITX, ASUS Phoenix, blower); no fan count in the title still alerts |
 | CPUs | AM4 Ryzen under $100. No Ryzen 3, no Ryzen 5 1600 / 1600X / 1600 AF, no Intel |
 | Motherboards | AM4 only (never Intel, incl. X99). Any AM4 board under $70 |
 | RAM | Bulk only: 4+ desktop DDR4 sticks of 8GB+, no stated speed under 3000MHz (no speed listed still alerts, with a "speed not listed" note), under $59 per 16GB (shown per 16GB). ECC: lots of 4+ only, same $59 per 16GB (plus the 16GB ECC $40 build target) |

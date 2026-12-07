@@ -1157,3 +1157,18 @@ test("alerts: live-checks only what could be sent (fewer eBay calls)", async () 
   assert.equal(checked, 10, "SSDs: 2 a batch x2 = 4 checks, GPUs: 3 x2 = 6 (was up to 40)");
   assert.equal(r.sent.length, 5);
 });
+
+test("GPUs: no single-fan cards when the title shows it; unknown fan count still alerts", async () => {
+  const { singleFanGpu } = await import("./deal-alerts.mjs");
+  for (const t of ["MSI GeForce RTX 3060 AERO ITX 12G", "ASUS Phoenix GTX 1660 Super", "EVGA RTX 2060 KO Single-Fan", "Sapphire Pulse RX 6600 ITX", "RTX 2080 Founders blower", "Zotac GTX 1650 OC 1 Fan", "XFX RX 580 8GB one fan"]) assert.equal(singleFanGpu(t), true, t);
+  for (const t of ["MSI RTX 3060 Ventus 2X 12G", "Gigabyte RTX 3070 Gaming OC triple fan", "ZOTAC RTX 5060 8GB", "Sapphire Pulse RX 580 8GB"]) assert.equal(singleFanGpu(t), false, t);
+});
+
+test("GPUs: a single-fan card far under resale doesn't alert; a dual-fan one does", async () => {
+  const { findGreatDeals } = await import("./deal-alerts.mjs");
+  const dir = await alertDir("fs-fan-", {
+    "RTX 3060 12GB": [...[200, 205, 210, 215, 220].map(p => AL("MSI RTX 3060 Ventus 2X 12GB", p)), AL("MSI RTX 3060 AERO ITX 12GB", 140), AL("MSI RTX 3060 Ventus 2X 12GB OC", 141)]
+  });
+  const got = (await findGreatDeals(dir)).filter(d => d.family === "gpu").map(d => d.price);
+  assert.deepEqual(got, [141]);
+});
