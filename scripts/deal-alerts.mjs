@@ -5,12 +5,13 @@
 //     clean used eBay listings) and $12+ profit / 12%+ return after eBay's
 //     13% fee and shipping it out
 //   * SSDs: NVMe 500GB <= $40, 1TB <= $90, 2TB <= $180; SATA under $50 (per drive)
-//   * RAM: bulk only (4+ desktop DDR4 sticks), under $60 per 2 sticks
+//   * RAM: bulk only (4+ desktop DDR4 sticks, 3000MHz+), under $59 per 16GB
 //   * CPUs: AM4 Ryzen under $100 (no Ryzen 3, no 1600); boards: AM4 only,
-//     B550 under $70; no RX 5500 XT; 650W PSUs under $32
+//     AM4 boards under $70; no RX 5500 XT; 650W PSUs under $32
 //   * no junk / locked / for-parts listings, no risky sellers
 // Deals are ranked by value (newest first on ties) and mixed across part
-// types. Notification: "<part> <price>" title, price vs resale, listing age.
+// types, best tier first. Notification: "Tier N: <part> <price>" title, price vs
+// resale, listing date/time.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { flipperSection, FLIPPER_SECTIONS, isAm5, ssdLotInfo } from "../api/_lib/flipper.js";
@@ -93,13 +94,22 @@ export function isJunk(title, family) {
 // Never Intel motherboards: AM4 boards only (no LGA / Intel chipsets / X99).
 const INTEL_BOARD = /\b(?:intel|lga ?\d{3,4}|lga|x99|x79|x299|z\d{3}[a-z]?|h\d{3}[a-z]?|b\d60[a-z]?|b365|q\d{3}|c\d{3}|xeon|core i[3579])\b/;
 export const isIntelBoard = (title, model = "") => !/\bAM4\b/.test(model) || INTEL_BOARD.test(normalizeListingText(title));
-// B550 boards only under $70 shipped.
-export const B550_MAX = 70;
+// AM4 boards (any chipset) only under $70 shipped.
+export const MOBO_MAX = 70;
+export const B550_MAX = MOBO_MAX;
 // No RX 5500 XT alerts.
 const SKIP_GPU = /\b(?:rx ?)?5500 ?xt\b/;
+// No single-fan GPUs (Natalie, Dec 2026), when the title shows it: "single
+// fan", "1 fan", ITX cards, ASUS Phoenix, blower cards. A title that doesn't
+// say how many fans still alerts.
+const SINGLE_FAN = /\b(?:single|one|1) ?fans?\b|\bitx\b|\bphoenix\b|\bblower\b/;
+export const singleFanGpu = title => SINGLE_FAN.test(normalizeListingText(title));
 // 650W PSUs only under $32 shipped.
 export const PSU650_MAX = 32;
-const is650 = (title, watts) => watts === 650 || /\b650 ?w(?:att)?s?\b/.test(normalizeListingText(title));
+// 750W PSUs only under $45 shipped.
+export const PSU750_MAX = 45;
+const isWatts = (w, title, watts) => watts === w || new RegExp("\\b" + w + " ?w(?:att)?s?\\b").test(normalizeListingText(title));
+const is650 = (title, watts) => isWatts(650, title, watts);
 
 // ---- CPUs: AM4 Ryzen only, under $100 shipped ------------------------------
 // No Ryzen 3s, no Ryzen 5 1600 / 1600X / 1600 AF, no Intel. Each listing is
@@ -109,7 +119,9 @@ const SKIP_CPU = /\bryzen 3\b|\b1600(?:x|af| af)?\b/;
 const am4Cpus = () => [...new Set(PART_GROUPS.find(g => g.id === "cpu").series.filter(s => /^AM4/.test(s.label)).flatMap(s => s.items.map(i => i.name)))].filter(n => !SKIP_CPU.test(n.toLowerCase()));
 const USED = new Set(["used", "refurbished", "renewed", "open-box"]);
 // Whole computers and bundles listed under a CPU's name aren't the CPU.
-const NOT_JUST_CPU = /\b(?:workstation|desktop pc|gaming pc|computer|laptop|tower|motherboard|mobo|combo|bundle|lot|ram|ddr[45]|gpu|rtx|gtx|radeon|cooler only|fan only|heatsink only)\b/i;
+// "Radeon" alone is fine: APUs say "with Radeon Graphics" (5600G, 2400G...);
+// a Radeon graphics card in the title ("Radeon RX 580") is a bundle.
+const NOT_JUST_CPU = /\b(?:workstation|desktop pc|gaming pc|computer|laptop|tower|motherboard|mobo|combo|bundle|lot|ram|ddr[45]|gpu|rtx|gtx|radeon (?:rx(?! ?vega)|r[579]|hd|pro)|rx ?\d{3,4}|cooler only|fan only|heatsink only)\b/i;
 async function amdCpus(read) {
   const listings = [];
   for (const name of am4Cpus()) {
@@ -139,7 +151,7 @@ const PC4 = { 19200: 2400, 21300: 2666, 23400: 2933, 25600: 3200 };
 const ramSpeed = title => Math.max(0, ...[...String(title).toLowerCase().matchAll(/(?:pc4[\s-]?)?\b(\d{4,5})(?=\s?(?:mhz|mt|t\b|[a-z]?\b))/g)].map(m => PC4[m[1]] || Number(m[1])).filter(n => n >= 2133 && n <= 3200));
 const ecc16 = title => { const r = classifyXeon(title); return r.type === "ram" && r.gb === 16 && (r.stick === 8 || r.stick === 4) && ramSpeed(title) >= 2400; };
 export const PRICE_TARGETS = [
-  { model: "RX 580 8GB", max: 65, min: 25 },
+  { model: "RX 580 8GB", max: 65, min: 25, gpu: true },
   { model: "16GB DDR4 ECC 2400+", models: ["16GB (2x8GB) DDR4 ECC 2400", "16GB (4x4GB) DDR4 ECC 2400", "DDR4 ECC RAM lot"], max: 40, min: 8, match: ecc16 }
 ];
 async function targetDeals(read) {
@@ -152,7 +164,7 @@ async function targetDeals(read) {
     for (const x of rows) {
       const price = x.totalPrice;
       // Under `min` is bait or a broken part the title doesn't admit to.
-      if (!x.url || !(price >= t.min && price <= t.max) || x.marketplace === "aliexpress" || isJunk(x.title) || riskySeller(x)) continue;
+      if (!x.url || !(price >= t.min && price <= t.max) || x.marketplace === "aliexpress" || isJunk(x.title) || riskySeller(x) || (t.gpu && singleFanGpu(x.title))) continue;
       const gain = market ? netProfit(market, price, "target") : 0;
       out.push({ key: x.url, sectionId: "target", family: "target", target: t.max, score: 1000 - price, great: false, itemProfit: gain, marketKind: "used", section: "Price target", title: x.title, price, market, underPct: market ? Math.round((market - price) / market * 100) : 0, profit: gain, url: x.url, model: t.model, image: x.image || null, freshness: x.freshness || null });
     }
@@ -213,16 +225,18 @@ async function ssdDeals(read) {
     const name = (l.size >= 1000 ? l.size / 1000 + "TB" : "500GB") + " " + (l.kind === "nvme" ? "NVMe" : "SATA") + " SSD";
     // Rank by how far under the limit (and the market) each drive is.
     const score = Math.round((Math.max(0, underPct) + (l.max - per) / l.max * 40 + 10 * Math.log2(1 + Math.max(0, itemProfit) / 10)) * 10) / 10;
-    out.push({ key: x.url, sectionId: "ssd", family: "ssd", score, great: underPct >= GREAT_PCT && itemProfit >= GREAT_PROFIT, itemProfit, marketKind: "used", section: "SSDs", title: x.title, price: x.totalPrice, market, underPct, profit: Math.round(itemProfit * n * 100) / 100, url: x.url, model: name + (n > 1 ? " x" + n : ""), limit: l.label + (n > 1 ? " per drive" : ""), image: x.image || null, freshness: x.freshness || null, ...(n > 1 ? { perUnit: per, count: n, unitLabel: " per drive", unitNoun: "drives" } : {}) });
+    out.push({ key: x.url, sectionId: "ssd", family: "ssd", score, limitPct: Math.round((l.max - per) / l.max * 100), great: underPct >= GREAT_PCT && itemProfit >= GREAT_PROFIT, itemProfit, marketKind: "used", section: "SSDs", title: x.title, price: x.totalPrice, market, underPct, profit: Math.round(itemProfit * n * 100) / 100, url: x.url, model: name + (n > 1 ? " x" + n : ""), limit: l.label + (n > 1 ? " per drive" : ""), image: x.image || null, freshness: x.freshness || null, ...(n > 1 ? { perUnit: per, count: n, unitLabel: " per drive", unitNoun: "drives" } : {}) });
   }
   return out;
 }
 
 // ---- Bulk RAM: lots of 4+ desktop DDR4 sticks (8GB or bigger) ---------------
 // Two-stick kits listed as "bulk" don't count. A lot must cost under
-// BULK_RAM_MAX_PER_PAIR per 2 sticks shipped, and be 20%+ under what the
+// BULK_RAM_MAX_PER_16GB per 16GB shipped (= per 2×8GB, or per 16GB stick),
+// and be 20%+ under what the
 // sticks sell for one by one.
-export const BULK_RAM_MAX_PER_PAIR = 60;
+export const BULK_RAM_MAX_PER_16GB = 59;
+const per16 = (total, gb) => Math.round(total / gb * 16 * 100) / 100;
 export const BULK_RAM_MIN_STICKS = 4;
 const RAM_MODELS = ["8GB DDR4 RAM lot", "16GB DDR4 RAM lot", "8GB DDR4 3200", "16GB DDR4 3200", "16GB DDR4 3600", "32GB DDR4 3200", "32GB DDR4 3600", "64GB DDR4 3200"];
 const NOT_DESKTOP_DDR4 = /\b(?:ddr3|ddr5|ecc|rdimm|lrdimm|registered|reg|server|buffered|sodimm|so dimm|260 ?pin|laptop|notebook|macbook|imac|camm)\b/;
@@ -249,6 +263,22 @@ export function ramLotInfo(title) {
   if (sticks < 1 || sticks > 64 || size < 8) return null;
   return { sticks, size, gb: sticks * size };
 }
+// Bulk RAM must say it runs at 3000MHz or faster (Natalie, Dec 2026).
+// Reads "3200MHz", "DDR4-3200", "3200 MT/s", "PC4-3200AA" and module codes
+// like "PC4-25600" (= 3200). Any speed under 3000 in the title (incl. mixed
+// lots) and it doesn't alert. No speed stated still alerts (it could be
+// 3000MHz+; Natalie, Dec 2026) and the alert says "speed not listed".
+export const BULK_RAM_MIN_MHZ = 3000;
+export function ddr4Speeds(title) {
+  const t = normalizeListingText(title), out = [];
+  for (const m of t.matchAll(/\bpc4 ?(\d{4,5})[a-z]{0,2}\b/g)) { const n = Number(m[1]); out.push(n >= 10000 ? Math.round(n / 8) : n); }
+  for (const m of t.matchAll(/\b(\d{4}) ?(?:mhz|mt(?:\/?s)?)\b/g)) out.push(Number(m[1]));
+  for (const m of t.matchAll(/\bddr4 ?(\d{4})\b/g)) out.push(Number(m[1]));
+  // Bare standard speeds: "Vengeance 8GB DDR4 RAM 3200".
+  for (const m of t.matchAll(/\b(2133|2400|2666|2667|2933|3000|3200|3333|3466|3600|3733|3800|4000|4133|4266|4400)\b/g)) out.push(Number(m[1]));
+  return [...new Set(out.filter(n => n >= 1600 && n <= 5000))];
+}
+export const fastEnoughRam = title => ddr4Speeds(title).every(n => n >= BULK_RAM_MIN_MHZ);
 async function ramLots(read) {
   const rows = [], seen = new Set();
   for (const m of RAM_MODELS) for (const x of (await read(modelPath(m)))?.results || []) if (x.url && !seen.has(x.url)) { seen.add(x.url); rows.push(x); }
@@ -267,8 +297,9 @@ async function ramLots(read) {
   for (const x of rows) {
     const info = ramLotInfo(x.title);
     if (!info || info.sticks < BULK_RAM_MIN_STICKS || !x.url || x.marketplace === "aliexpress" || isJunk(x.title, "ram") || riskySeller(x)) continue;
-    const perPair = Math.round(x.totalPrice / info.sticks * 2 * 100) / 100;
-    if (!(perPair < BULK_RAM_MAX_PER_PAIR && x.totalPrice >= 4 * info.sticks)) continue;
+    if (!fastEnoughRam(x.title)) continue;
+    const each16 = per16(x.totalPrice, info.gb);
+    if (!(each16 < BULK_RAM_MAX_PER_16GB && x.totalPrice >= 4 * info.sticks)) continue;
     const comps = perGb[info.size] || [];
     if (comps.length < 5) continue;
     const stickMarket = Math.round(resaleValue(comps) * info.size * 100) / 100, perStick = Math.round(x.totalPrice / info.sticks * 100) / 100;
@@ -277,7 +308,7 @@ async function ramLots(read) {
     const itemProfit = netProfit(stickMarket, perStick, "ram");
     const profit = Math.round(itemProfit * info.sticks * 100) / 100;
     if (profit < 15) continue;
-    out.push({ key: x.url, sectionId: "ramlot", family: "ram", score: valueScore(underPct, profit), great: underPct >= GREAT_PCT && profit >= GREAT_PROFIT, itemProfit, marketKind: "used", section: "Bulk RAM", title: x.title, price: x.totalPrice, market: stickMarket, underPct, profit, url: x.url, model: `${info.sticks}x${info.size}GB DDR4 lot`, limit: "under $" + BULK_RAM_MAX_PER_PAIR + " per 2 sticks", perUnit: perStick, count: info.sticks, unitLabel: " per stick", unitNoun: "sticks", image: x.image || null, freshness: x.freshness || null });
+    out.push({ key: x.url, sectionId: "ramlot", family: "ram", score: valueScore(underPct, profit), great: underPct >= GREAT_PCT && profit >= GREAT_PROFIT, itemProfit, marketKind: "used", section: "Bulk RAM", title: x.title, price: x.totalPrice, market: Math.round(resaleValue(comps) * 16 * 100) / 100, underPct, profit, url: x.url, model: `${info.sticks}x${info.size}GB DDR4 lot`, soldQuery: `${info.size}GB DDR4 desktop RAM`, limit: "under $" + BULK_RAM_MAX_PER_16GB + " per 16GB", perUnit: each16, count: info.sticks, unitLabel: " per 16GB", unitNoun: "sticks", note: ddr4Speeds(x.title).length ? null : "Speed not listed: check it is 3000MHz+", image: x.image || null, freshness: x.freshness || null });
   }
   return out;
 }
@@ -333,11 +364,13 @@ export async function findGreatDeals(dataDir, { read: readOverride } = {}) {
       // the site (flagged), never pushed as an alert.
       if (x.marketplace === "aliexpress") continue;
       if (isJunk(x.title, family)) continue;
-      if (id === "mobo" && (isIntelBoard(x.title, x.model) || (/\bB550\b/.test(x.model) && !(x.totalPrice < B550_MAX)))) continue;
+      if (id === "mobo" && (isIntelBoard(x.title, x.model) || !(x.totalPrice < MOBO_MAX))) continue;
       if (id === "gpu" && (SKIP_GPU.test(normalizeListingText(x.title + " " + x.model)))) continue;
+      if (family === "gpu" && singleFanGpu(x.title)) continue;
       if (family === "psu" && is650(x.title, x.watts) && !(x.totalPrice < PSU650_MAX)) continue;
+      if (family === "psu" && isWatts(750, x.title, x.watts) && !(x.totalPrice < PSU750_MAX)) continue;
       // ECC RAM: bulk lots only (4+ sticks), under the bulk RAM price.
-      if (id === "eccram") { const c = classifyXeon(x.title); if (!(c.sticks >= BULK_RAM_MIN_STICKS && x.totalPrice / c.sticks * 2 < BULK_RAM_MAX_PER_PAIR)) continue; }
+      if (id === "eccram") { const c = classifyXeon(x.title); if (!(c.sticks >= BULK_RAM_MIN_STICKS && per16(x.totalPrice, c.gb) < BULK_RAM_MAX_PER_16GB)) continue; }
       // A launch MSRP under a quarter of today's used price is a data error
       // (e.g. "$5"), so it can't block a real deal.
       if (riskySeller(x)) continue;
@@ -398,9 +431,13 @@ export async function sendAlerts(deals, { topic, alerted = [], alertedPrices = {
   // Newly posted listings go first (other buyers haven't seen them yet).
   const ageH = d => (d.freshness ? (now - Date.parse(d.freshness)) / 3600e3 : Infinity);
   const newBonus = d => (ageH(d) < 1 ? 10 : ageH(d) < 6 ? 5 : 0);
-  let fresh = diversify(deals.filter(d => !seen.has(d.key) || dropped(d)).map(d => ({ ...d, ...(seen.has(d.key) ? { priceDrop: was(d) } : {}), score: (d.target ? 1000 : 0) + newBonus(d) + (d.score ?? valueScore(d.underPct || 0, d.itemProfit ?? d.profit ?? 0)) })))
+  let fresh = diversify(deals.filter(d => !seen.has(d.key) || dropped(d)).map(d => ({ ...d, ...(seen.has(d.key) ? { priceDrop: was(d) } : {}), score: (d.target ? 1000 : 0) + (5 - tierOf(d)) * 25 + newBonus(d) + (d.score ?? valueScore(d.underPct || 0, d.itemProfit ?? d.profit ?? 0)) })))
     .filter(d => d.great || d.target || (today[d.family] || 0) < limitOf(d.family).perDay)
     .slice(0, MAX_PER_RUN * 4);
+  // Each live check is one eBay call: only check what could actually be
+  // sent (twice each family's batch limit, to cover sold / repriced ones).
+  const room = {};
+  fresh = fresh.filter(d => { room[d.family] = (room[d.family] || 0) + 1; return d.target || room[d.family] <= limitOf(d.family).perRun * 2; }).slice(0, MAX_PER_RUN * 2);
   if (verify) {
     const ebay = fresh.filter(d => /ebay\.com\/itm\//.test(d.url)).map(d => d.url);
     const live = ebay.length ? await verify(ebay).catch(() => new Map()) : new Map();
@@ -422,35 +459,66 @@ export async function sendAlerts(deals, { topic, alerted = [], alertedPrices = {
 // Keeps the last 24 h of the alert log (for the per-family daily limit).
 export const recentAlerts = (log, now = new Date()) => log.filter(r => now - new Date(r.at) < 24 * 3600e3);
 
+// Deal tiers, 1 (best) to 5, from how far under resale it is and the money
+// made per item after fees. SSDs with no known resale use how far under your
+// price limit they are.
+//   Tier 1  ❗ great deal (40%+ under and $40+ profit) or 45%+ under
+//   Tier 2  35%+ under, or $60+ profit
+//   Tier 3  30%+ under      Tier 4  25%+ under      Tier 5  the rest (20%+)
+export function tierOf(d) {
+  const pct = d.market && d.underPct != null ? d.underPct : d.limitPct ?? (d.target ? 30 : 0);
+  if (d.great || pct >= 45) return 1;
+  // Your own price targets are never ranked below tier 2.
+  if (d.target || pct >= 35 || (d.itemProfit ?? 0) >= 60) return 2;
+  if (pct >= 30) return 3;
+  if (pct >= 25) return 4;
+  return 5;
+}
+const TIER_PRIORITY = { 1: "urgent", 2: "high", 3: "default", 4: "default", 5: "low" };
+
 // "Listed 12 min ago" / "Listed 3 h ago", from eBay's listing date.
+// "Listed 12/6 7:44pm (12 min ago)", from eBay's listing date, in Eastern
+// time (Natalie's time zone).
+const ET = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit", hour12: true });
+export function listedAt(t) {
+  const p = Object.fromEntries(ET.formatToParts(new Date(t)).map(x => [x.type, x.value]));
+  return `${p.month}/${p.day} ${p.hour}:${p.minute}${(p.dayPeriod || "").toLowerCase()}`;
+}
 export function listedAgo(freshness, now = new Date()) {
   const t = Date.parse(freshness || "");
   if (!Number.isFinite(t)) return null;
   const min = Math.max(0, Math.round((now - t) / 60000));
-  if (min > 72 * 60) return null;
-  return "Listed " + (min < 1 ? "just now" : min < 60 ? min + " min ago" : min < 48 * 60 ? Math.round(min / 60) + " h ago" : Math.round(min / 1440) + " days ago");
+  const ago = min < 1 ? "just now" : min < 60 ? min + " min ago" : min < 48 * 60 ? Math.round(min / 60) + " h ago" : Math.round(min / 1440) + " days ago";
+  return `Listed ${listedAt(t)} (${ago})`;
 }
 
 // The ntfy message for one deal: title = part + price, body = price vs
-// market (and your limit), how long ago it was listed, the listing title.
-// Great deals get ❗ (ntfy shows the "exclamation" tag as an emoji before the
-// title) and high priority. Header values stay plain ASCII.
+// market (and your limit), when it was listed, the listing title. Tier 1
+// gets ❗ (ntfy shows the "exclamation" tag as an emoji before the title);
+// priority follows the tier. Header values stay plain ASCII.
+// eBay's sold listings for the part: one tap from the alert to check what
+// it really sells for (eBay's sold filter; the API has no sold prices).
+export function soldUrl(d) {
+  const q = String(d.soldQuery || d.model || "").replace(/×/g, "x").replace(/ x\d+$/, "").trim();
+  return q ? "https://www.ebay.com/sch/i.html?_nkw=" + encodeURIComponent(q) + "&LH_Sold=1&LH_Complete=1" : null;
+}
 export function alertMessage(d, now = new Date()) {
   const vs = d.marketKind === "new" ? "typical new price" : d.marketKind === "similar" ? "similar cases" : d.marketKind === "parts" ? "parts sold separately" : "resale";
   const unit = d.unitLabel || (d.perUnit ? " per drive" : "");
   const each = d.perUnit && d.perUnit !== d.price ? " = " + money(d.perUnit) + unit : "";
   const ago = listedAgo(d.freshness, now);
   const ascii = s => String(s).replace(/×/g, "x").replace(/[^\x20-\x7e]/g, "");
-  const title = ascii(`${d.model || d.section} ${money(d.price)}${d.priceDrop ? " (price drop)" : ""}`);
+  const tier = tierOf(d);
+  const title = ascii(`Tier ${tier}: ${d.model || d.section} ${money(d.price)}${d.priceDrop ? " (price drop)" : ""}`);
   const head = d.target
     ? `${money(d.price)} incl. shipping · at or under your ${money(d.target)} target${d.market ? ` · used market ~${money(d.market)}` : ""}`
     : d.limit
-      ? `${d.great ? "Great deal! " : ""}${money(d.price)} incl. shipping${each} · ${d.limit}${d.market && d.underPct >= 5 ? ` · ${vs} ~${money(d.market)}${unit} (${d.underPct}% under)` : ""}`
-      : `${d.great ? "Great deal! " : ""}${money(d.price)} incl. shipping${each} · ${vs} ~${money(d.market)}${unit} (${d.underPct}% under)`;
+      ? `${money(d.price)} incl. shipping${each} · ${d.limit}${d.market && d.underPct >= 5 ? ` · ${vs} ~${money(d.market)}${unit} (${d.underPct}% under)` : ""}`
+      : `${money(d.price)} incl. shipping${each} · ${vs} ~${money(d.market)}${unit} (${d.underPct}% under)`;
   const drop = d.priceDrop ? `Price drop: was ${money(d.priceDrop)} when first alerted` : null;
   const body = [head, drop, ago, d.note, d.title].filter(Boolean).join("\n");
   return {
     body,
-    headers: { "Title": title, "Click": d.url, "Tags": d.target ? "dart,moneybag" : d.great ? "exclamation,moneybag" : "moneybag", "Priority": d.target || d.great ? "high" : "default", ...(d.image ? { "Attach": d.image } : {}) }
+    headers: { "Title": title, "Click": d.url, "Tags": d.target ? "dart,moneybag" : tier === 1 ? "exclamation,moneybag" : "moneybag", "Priority": TIER_PRIORITY[tier], ...(soldUrl(d) ? { "Actions": "view, Sold prices, " + soldUrl(d) } : {}), ...(d.image ? { "Attach": d.image } : {}) }
   };
 }
