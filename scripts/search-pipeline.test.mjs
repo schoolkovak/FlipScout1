@@ -1134,3 +1134,14 @@ test("alerts: re-alert only on a 10%+ price drop; risky sellers skipped; resale 
   assert.equal(resaleValue([100, 110, 120, 130, 140, 150]), 110);
   assert.equal(resaleValue([100, 110]), null, "needs 5 comps");
 });
+
+test("alerts: live-checks only what could be sent (fewer eBay calls)", async () => {
+  const { sendAlerts } = await import("./deal-alerts.mjs");
+  const D = (f, n) => ({ key: f + n, family: f, sectionId: f, url: "https://www.ebay.com/itm/" + (900000000000 + n + (f === "gpu" ? 500 : 0)), title: f + n, price: 50, market: 80, underPct: 30, itemProfit: 15 });
+  const deals = [...Array.from({ length: 20 }, (_, i) => D("ssd", i)), ...Array.from({ length: 20 }, (_, i) => D("gpu", i))];
+  let checked = 0;
+  const verify = async urls => { checked += urls.length; return new Map(urls.map(u => [u, 50])); };
+  const r = await sendAlerts(deals, { topic: "t", fetchImpl: async () => ({ ok: true }), now: new Date("2026-10-13T16:00:00Z"), verify });
+  assert.equal(checked, 10, "SSDs: 2 a batch x2 = 4 checks, GPUs: 3 x2 = 6 (was up to 40)");
+  assert.equal(r.sent.length, 5);
+});

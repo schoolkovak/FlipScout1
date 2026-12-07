@@ -32,6 +32,8 @@ Never alerts: for parts / untested / locked (PSB, BIOS) / read-description / loc
 
 Limits: 15 per batch; per part type per batch / per day: GPU 3 / 14, RAM 3 / 12, SSD 2 / 6, others 2 / 6 (❗ great deals and targets skip the daily limit). A listing alerts once, or again if its price drops 10%+.
 
-Watcher: every 3 minutes, GPUs (`graphics card`), bulk RAM (`ddr4 lot`) and CPUs (`ryzen`) are searched newest-first; SSD, AM4 boards, `rtx`, `radeon`, `ddr4 desktop`, PSUs and cases take turns (2 a cycle). Each search alerts as soon as it's checked. ~1,700 eBay calls a day.
+Watcher: every 3 minutes, GPUs (`graphics card`), bulk RAM (`ddr4 lot`) and CPUs (`ryzen`) are searched newest-first; SSD, AM4 boards, `rtx`, `radeon`, `ddr4 desktop`, PSUs and cases take turns (2 a cycle). Each search alerts as soon as it's checked.
 
-Metrics in `state.json` runs: `watchByType` (seen / matched / alerts per search), `alertLatencyMin` and `alertLatencyMedianMin` (minutes from eBay listing to alert), `dealsByFamily`, `alertsByFamily`.
+Saving API calls: 3am–8am Eastern (no alerts go out) the watcher checks every 15 minutes instead of 3, and the hourly refresh only re-checks models older than 6 hours (new listings are still saved and alert at 8am). Before an alert, eBay is asked if the listing is still for sale (one call each), so only listings that could actually be sent are checked: twice each part type's batch limit, 30 at most (was up to 60). After Newegg blocks the runner (HTTP 403), Newegg is skipped for 12 hours.
+
+Metrics in `state.json` runs: `watchByType` (seen / matched / alerts per search), `alertLatencyMin` and `alertLatencyMedianMin` (minutes from eBay listing to alert), `dealsByFamily`, `alertsByFamily`, `watchCalls` and `checkCalls` (calls made through the site for watching and live checks).

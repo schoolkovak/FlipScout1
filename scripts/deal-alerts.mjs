@@ -409,6 +409,10 @@ export async function sendAlerts(deals, { topic, alerted = [], alertedPrices = {
   let fresh = diversify(deals.filter(d => !seen.has(d.key) || dropped(d)).map(d => ({ ...d, ...(seen.has(d.key) ? { priceDrop: was(d) } : {}), score: (d.target ? 1000 : 0) + (5 - tierOf(d)) * 25 + newBonus(d) + (d.score ?? valueScore(d.underPct || 0, d.itemProfit ?? d.profit ?? 0)) })))
     .filter(d => d.great || d.target || (today[d.family] || 0) < limitOf(d.family).perDay)
     .slice(0, MAX_PER_RUN * 4);
+  // Each live check is one eBay call: only check what could actually be
+  // sent (twice each family's batch limit, to cover sold / repriced ones).
+  const room = {};
+  fresh = fresh.filter(d => { room[d.family] = (room[d.family] || 0) + 1; return d.target || room[d.family] <= limitOf(d.family).perRun * 2; }).slice(0, MAX_PER_RUN * 2);
   if (verify) {
     const ebay = fresh.filter(d => /ebay\.com\/itm\//.test(d.url)).map(d => d.url);
     const live = ebay.length ? await verify(ebay).catch(() => new Map()) : new Map();

@@ -18,7 +18,7 @@ import { PART_GROUPS } from "../shared/partCatalog.js";
 import { modelSlug } from "../api/_lib/snapshots.js";
 import { buildMarket, rankDeals, shippingFields, qualifyOffers } from "../api/_lib/market.js";
 import { normalizeListingText, evaluateListing } from "../api/_lib/matching.js";
-import { findGreatDeals, sendAlerts, recentAlerts, keepPrices } from "./deal-alerts.mjs";
+import { findGreatDeals, sendAlerts, recentAlerts, keepPrices, inQuietHours } from "./deal-alerts.mjs";
 import { flipperSection, FLIPPER_SECTIONS } from "../api/_lib/flipper.js";
 import { readdirSync } from "node:fs";
 import { neweggListings, fetchNeweggCombos, NEWEGG_PROVIDER } from "./newegg.mjs";
@@ -39,6 +39,10 @@ const RUN_LIMIT_MS = Number(args["time-limit"] ?? 20 * 60 * 1000);
 const NEWEGG_STALE_H = 6;
 const NEWEGG_PER_RUN = Number(args["newegg-per-run"] ?? 30);
 const NEWEGG_GAP_MS = 4000;
+// Newegg answers this runner with HTTP 403 most of the time: after a block,
+// leave Newegg alone for 12 hours instead of failing 5 requests every run.
+const NEWEGG_BLOCK_H = 12;
+const blockedError = msg => /captcha|blocked|HTTP 403|HTTP 429/.test(msg);
 // Deal watcher: every 3 minutes, the newest eBay listings per part type
 // (one eBay call each) are checked against the saved used markets and good
 // deals are pushed right away. The CORE types (GPUs, bulk RAM, AM4 CPUs) are
@@ -46,6 +50,11 @@ const NEWEGG_GAP_MS = 4000;
 // 5 calls / 3 min while the watcher runs (~43 of every 60 min) ≈ 1,700 eBay
 // calls a day; with the hourly refresh that stays under eBay's 5,000/day.
 const WATCH_GAP_MS = Number(args["watch-gap-s"] ?? 180) * 1000;
+// 3am-8am Eastern no alerts go out, so the watcher only checks every 15
+// minutes (new listings are still saved and alert in the 8am batch).
+const QUIET_WATCH_GAP_MS = 15 * 60 * 1000;
+// Overnight the free refresh only re-checks models older than 6 hours.
+const QUIET_FREE_STALE_H = 6;
 // watch type (see api/deals/search.js) -> catalog part group it's matched against
 export const WATCH_TYPES = { gpu: "gpu", ramlot: "ram", cpu: "cpu", ssd: "ssd", mobo: "motherboard", gpu2: "gpu", gpu3: "gpu", ram: "ram", psu: "psu", case: "case" };
 export const WATCH_CORE = ["gpu", "ramlot", "cpu"];
@@ -235,7 +244,8 @@ async function main() {
   // 1. Free refresh (eBay / Best Buy official APIs): every model.
   if (freeApis && !slowAli) {
     const force = args["force-free"] === "1";
-    const due = models.filter(m => force || hoursSince(state.models[m.name]?.freeAt) > FREE_STALE_H);
+    const staleH = inQuietHours(new Date()) ? QUIET_FREE_STALE_H : FREE_STALE_H;
+    const due = models.filter(m => force || hoursSince(state.models[m.name]?.freeAt) > staleH);
     await pool(due, 6, async item => {
       if (Date.now() - started > RUN_LIMIT_MS * 0.8) return;
       try {
@@ -259,9 +269,10 @@ async function main() {
   // cheaper than used for cases, PSUs, coolers...). Priority models first.
   if (args.newegg !== "0") {
     const prio = new Set(PRIORITY);
+    const neweggPaused = hoursSince(state.neweggBlockedAt) < NEWEGG_BLOCK_H;
     const due = models
       .map(m => ({ m, age: hoursSince(state.models[m.name]?.neweggAt), p: prio.has(m.name) }))
-      .filter(x => !slowAli && (args["force-free"] === "1" || x.age > NEWEGG_STALE_H))
+      .filter(x => !slowAli && !neweggPaused && (args["force-free"] === "1" || x.age > NEWEGG_STALE_H))
       .sort((a, b) => (b.p - a.p) || (b.age - a.age))
       .slice(0, NEWEGG_PER_RUN).map(x => x.m);
     let fails = 0;
@@ -282,6 +293,7 @@ async function main() {
         }
       } catch (e) {
         fails++; log.errors.push("newegg " + item.name + ": " + e.message);
+        if (blockedError(e.message)) { state.neweggBlockedAt = now(); break; }
         // Count it as checked so the next run moves on to other models.
         (state.models[item.name] ||= {}).neweggAt = now();
       }
@@ -327,6 +339,7 @@ async function main() {
       const verify = async urls => {
         const live = new Map();
         for (let i = 0; i < urls.length; i += 20) {
+          log.checkCalls = (log.checkCalls || 0) + 1;
           const r = await getJson(SITE + "/api/deals/search?q=check&check=" + encodeURIComponent(urls.slice(i, i + 20).join(",")), 45000).catch(() => ({}));
           for (const x of r.live || []) live.set(x.url, x.totalPrice);
         }
@@ -381,6 +394,7 @@ async function main() {
         for (const type of watchTypesFor(cycleNo++)) {
           const group = WATCH_TYPES[type], fresh = [];
           try {
+            log.watchCalls = (log.watchCalls || 0) + 1;
             const d = await getJson(SITE + "/api/deals/search?q=watch&watch=" + type, 30000);
             for (const o of d.ok ? d.offers || [] : []) {
               const id = o.providerItemId || o.url;
@@ -393,7 +407,10 @@ async function main() {
           } catch (e) { log.errors.push("watch " + type + ": " + e.message); }
         }
         state.watchSeen = [...seen].slice(-5000);
-        await new Promise(r => setTimeout(r, Math.max(5000, WATCH_GAP_MS - (Date.now() - cycle))));
+        const gap = inQuietHours(new Date()) ? QUIET_WATCH_GAP_MS : WATCH_GAP_MS;
+        const left = RUN_LIMIT_MS - 120000 - (Date.now() - started);
+        if (left <= 5000) break;
+        await new Promise(r => setTimeout(r, Math.min(left, Math.max(5000, gap - (Date.now() - cycle)))));
       }
       if (latency.length) { const a = [...latency].sort((p, q) => p - q); log.alertLatencyMedianMin = a[Math.floor(a.length / 2)]; }
       if (log.watched) console.log(`watcher: ${log.watched} new listings seen, ${log.watchNew || 0} matched, ${log.watchAlerts || 0} alerts`);
@@ -406,7 +423,7 @@ async function main() {
     ]);
 
     // Newegg combo deals (Flipper Deals), about every 6 hours.
-    if (!slowAli && (args["force-free"] === "1" || hoursSince(state.combosAt) > NEWEGG_STALE_H)) {
+    if (!slowAli && !(hoursSince(state.neweggBlockedAt) < NEWEGG_BLOCK_H) && (args["force-free"] === "1" || hoursSince(state.combosAt) > NEWEGG_STALE_H)) {
       try {
         const combos = await fetchNeweggCombos({ site: SITE });
         if (combos.length) {
@@ -415,7 +432,7 @@ async function main() {
           log.combos = combos.length;
           console.log(`newegg combos: ${combos.length}`);
         }
-      } catch (e) { log.errors.push("newegg combos: " + e.message); }
+      } catch (e) { log.errors.push("newegg combos: " + e.message); if (blockedError(e.message)) state.neweggBlockedAt = now(); }
     }
   }
 
