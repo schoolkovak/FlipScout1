@@ -258,8 +258,9 @@ export function ramLotInfo(title) {
 }
 // Bulk RAM must say it runs at 3000MHz or faster (Natalie, Dec 2026).
 // Reads "3200MHz", "DDR4-3200", "3200 MT/s", "PC4-3200AA" and module codes
-// like "PC4-25600" (= 3200). No speed stated, or any speed under 3000 in the
-// title (mixed lots), and it doesn't alert.
+// like "PC4-25600" (= 3200). Any speed under 3000 in the title (incl. mixed
+// lots) and it doesn't alert. No speed stated still alerts (it could be
+// 3000MHz+; Natalie, Dec 2026) and the alert says "speed not listed".
 export const BULK_RAM_MIN_MHZ = 3000;
 export function ddr4Speeds(title) {
   const t = normalizeListingText(title), out = [];
@@ -270,7 +271,7 @@ export function ddr4Speeds(title) {
   for (const m of t.matchAll(/\b(2133|2400|2666|2667|2933|3000|3200|3333|3466|3600|3733|3800|4000|4133|4266|4400)\b/g)) out.push(Number(m[1]));
   return [...new Set(out.filter(n => n >= 1600 && n <= 5000))];
 }
-export const fastEnoughRam = title => { const s = ddr4Speeds(title); return s.length > 0 && s.every(n => n >= BULK_RAM_MIN_MHZ); };
+export const fastEnoughRam = title => ddr4Speeds(title).every(n => n >= BULK_RAM_MIN_MHZ);
 async function ramLots(read) {
   const rows = [], seen = new Set();
   for (const m of RAM_MODELS) for (const x of (await read(modelPath(m)))?.results || []) if (x.url && !seen.has(x.url)) { seen.add(x.url); rows.push(x); }
@@ -300,7 +301,7 @@ async function ramLots(read) {
     const itemProfit = netProfit(stickMarket, perStick, "ram");
     const profit = Math.round(itemProfit * info.sticks * 100) / 100;
     if (profit < 15) continue;
-    out.push({ key: x.url, sectionId: "ramlot", family: "ram", score: valueScore(underPct, profit), great: underPct >= GREAT_PCT && profit >= GREAT_PROFIT, itemProfit, marketKind: "used", section: "Bulk RAM", title: x.title, price: x.totalPrice, market: Math.round(resaleValue(comps) * 16 * 100) / 100, underPct, profit, url: x.url, model: `${info.sticks}x${info.size}GB DDR4 lot`, limit: "under $" + BULK_RAM_MAX_PER_16GB + " per 16GB", perUnit: each16, count: info.sticks, unitLabel: " per 16GB", unitNoun: "sticks", image: x.image || null, freshness: x.freshness || null });
+    out.push({ key: x.url, sectionId: "ramlot", family: "ram", score: valueScore(underPct, profit), great: underPct >= GREAT_PCT && profit >= GREAT_PROFIT, itemProfit, marketKind: "used", section: "Bulk RAM", title: x.title, price: x.totalPrice, market: Math.round(resaleValue(comps) * 16 * 100) / 100, underPct, profit, url: x.url, model: `${info.sticks}x${info.size}GB DDR4 lot`, limit: "under $" + BULK_RAM_MAX_PER_16GB + " per 16GB", perUnit: each16, count: info.sticks, unitLabel: " per 16GB", unitNoun: "sticks", note: ddr4Speeds(x.title).length ? null : "Speed not listed: check it is 3000MHz+", image: x.image || null, freshness: x.freshness || null });
   }
   return out;
 }

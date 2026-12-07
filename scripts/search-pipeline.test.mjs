@@ -1064,24 +1064,26 @@ test("CPUs: AM4 Ryzen under $100, no Ryzen 3, no Ryzen 5 1600, no Intel", async 
   assert.deepEqual(deals.map(d => d.price), [95], "$101 is over $100; 1600, Ryzen 3 and Intel never alert");
 });
 
-test("bulk RAM: 4+ desktop DDR4 sticks, 3000MHz+, under $59 per 16GB; 2-stick kits and assorted lots don't count", async () => {
+test("bulk RAM: 4+ desktop DDR4 sticks, not under 3000MHz, under $59 per 16GB; 2-stick kits and assorted lots don't count", async () => {
   const { findGreatDeals, ramLotInfo } = await import("./deal-alerts.mjs");
   // Used 8GB sticks ~$40 each (singles and 2×8GB kits), 16GB ~$70.
   const dir = await alertDir("fs-ram-", {
     "8GB DDR4 3200": [38, 39, 40, 41, 42].map(p => AL("Corsair Vengeance 8GB DDR4 3200 Desktop RAM", p)),
     "16GB DDR4 3200": [...[78, 80, 82].map(p => AL("G.Skill 16GB (2x8GB) DDR4 3200", p)), AL("Micron 16GB (2x8GB) DDR4 3200MHz bulk", 54)],
     "32GB DDR4 3200": [136, 140, 144, 148, 150].map(p => AL("Crucial 32GB (2x16GB) DDR4 3200", p)),
-    "8GB DDR4 RAM lot": [AL("Lot of 8 Mixed Brand 8GB DDR4 3200 Desktop RAM", 200), AL("Lot of 8 Mixed Brand 8GB DDR4 2666 Desktop RAM", 150), AL("Lot of 6 Hynix 8GB DDR4 Desktop RAM", 150), AL("Lot of 4 8GB PC4-2400T DDR4 Desktop", 70), AL("Lot of 4 Kingston 8GB DDR4 3200 Desktop", 125), AL("Variety DDR4 DIMM Desktop RAM Assorted Mixed Lot, 4-8GB", 73), AL("Lot of 6 Samsung 8GB DDR4 SODIMM laptop", 60)],
-    "16GB DDR4 RAM lot": [AL("Lot of 4 SK Hynix 16GB DDR4 3200 desktop RAM", 110)]
+    "8GB DDR4 RAM lot": [AL("Lot of 8 Mixed Brand 8GB DDR4 3200 Desktop RAM", 200), AL("Lot of 8 Mixed Brand 8GB DDR4 2666 Desktop RAM", 150), AL("Lot of 4 8GB PC4-2400T DDR4 Desktop", 70), AL("Lot of 4 Kingston 8GB DDR4 3200 Desktop", 125), AL("Variety DDR4 DIMM Desktop RAM Assorted Mixed Lot, 4-8GB", 73), AL("Lot of 6 Samsung 8GB DDR4 SODIMM laptop", 60)],
+    "16GB DDR4 RAM lot": [AL("Lot of 4 SK Hynix 16GB DDR4 3200 desktop RAM", 110), AL("Lot of 4 Crucial 16GB DDR4 Desktop RAM", 100)]
   });
   const deals = (await findGreatDeals(dir)).filter(d => d.family === "ram");
-  assert.deepEqual(deals.map(d => d.model).sort(), ["4x16GB DDR4 lot", "8x8GB DDR4 lot"], "$62.50 per 16GB is over; 2666 / 2400 / no stated speed are under 3000MHz; 2-stick 'bulk' kit, assorted lot and laptop RAM are out");
+  assert.deepEqual(deals.map(d => d.model).sort(), ["4x16GB DDR4 lot", "4x16GB DDR4 lot", "8x8GB DDR4 lot"], "$62.50 per 16GB is over; 2666 / 2400 lots are under 3000MHz; 2-stick 'bulk' kit, assorted lot and laptop RAM are out");
   const lot = deals.find(d => d.count === 8);
   assert.equal(lot.perUnit, 50, "$200 for 64GB = $50 per 16GB");
   assert.equal(lot.unitLabel, " per 16GB");
   assert.equal(lot.limit, "under $59 per 16GB");
   assert.equal(lot.market, 78, "35th percentile of ~$38–42 8GB sticks, per 16GB");
-  assert.equal(deals.find(d => d.count === 4).perUnit, 27.5, "$110 for 64GB");
+  assert.equal(deals.find(d => d.price === 110).perUnit, 27.5, "$110 for 64GB");
+  assert.equal(deals.find(d => d.price === 110).note, null);
+  assert.equal(deals.find(d => d.price === 100).note, "Speed not listed: check it is 3000MHz+", "no speed listed: still alerts, with a note");
   assert.deepEqual(ramLotInfo("Kingston 32GB (4x8GB) DDR4-2666"), { sticks: 4, size: 8, gb: 32 });
   assert.deepEqual(ramLotInfo("Lot of 3 32GB (2x16GB) DDR4 3200 kits"), { sticks: 6, size: 16, gb: 96 });
   assert.equal(ramLotInfo("Lot of 4 8GB DDR4 ECC REG server RAM"), null);
@@ -1091,7 +1093,7 @@ test("bulk RAM: 4+ desktop DDR4 sticks, 3000MHz+, under $59 per 16GB; 2-stick ki
   assert.equal(fastEnoughRam("Lot of 4 8GB PC4-3200AA"), true);
   assert.equal(fastEnoughRam("8x8GB DDR4 3600 MT/s"), true);
   assert.equal(fastEnoughRam("Lot of 8 Mixed 8GB DDR4 2666 3200"), false, "mixed speeds");
-  assert.equal(fastEnoughRam("Lot of 4 8GB DDR4 desktop"), false, "no speed stated");
+  assert.equal(fastEnoughRam("Lot of 4 8GB DDR4 desktop"), true, "no speed stated: could be 3000MHz+, still alerts");
 });
 
 test("ntfy: 'Listed 12/6 7:44pm (N min ago)' from eBay's listing date; plain-ASCII titles", async () => {
