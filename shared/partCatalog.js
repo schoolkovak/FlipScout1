@@ -1,3 +1,4 @@
+import { XEON_CPUS } from "./xeon.js";
 // Browse catalog: part group -> series -> models. Clicking a series loads a
 // price card per model. MSRP = launch list price in USD (reference only).
 const gpu = (name, msrp, vram, power, extra = {}) => ({
@@ -8,6 +9,12 @@ const cpu = (name, msrp, cores, threads, boost, tdp, extra = {}) => ({
   name, query: extra.query || name, category: "CPU", msrp,
   specs: [["Cores", cores + "C / " + threads + "T"], ["Boost", boost + " GHz"], ["TDP", tdp + "W"]]
 });
+// Xeon CPUs: specs from shared/xeon.js (approximate PassMark score shown).
+const xeon = key => {
+  const c = XEON_CPUS[key];
+  return { name: c.name, query: c.name, category: "Xeon CPU", msrp: null,
+    specs: [["Cores", c.cores + "C / " + c.threads + "T"], ["Boost", c.boost + " GHz"], ["TDP", c.tdp + "W"], ["PassMark", "~" + c.score.toLocaleString("en-US")]] };
+};
 const spec = (name, category, specs, extra = {}) => ({ name, query: extra.query || name, category, msrp: extra.msrp || null, specs });
 
 export const PART_GROUPS = [
@@ -92,13 +99,15 @@ export const PART_GROUPS = [
         cpu("Ryzen 7 5700G", 359, 8, 16, 4.6, 65), cpu("Ryzen 5 5600G", 259, 6, 12, 4.4, 65),
         cpu("Ryzen 5 5600GT", 140, 6, 12, 4.6, 65), cpu("Ryzen 5 5500", 159, 6, 12, 4.2, 65),
         cpu("Ryzen 7 5700", 199, 8, 16, 4.6, 65), cpu("Ryzen 5 5600XT", 194, 6, 12, 4.7, 65),
-        cpu("Ryzen 7 5800XT", 249, 8, 16, 4.8, 105), cpu("Ryzen 9 5900XT", 349, 16, 32, 4.8, 105)
+        cpu("Ryzen 7 5800XT", 249, 8, 16, 4.8, 105), cpu("Ryzen 9 5900XT", 349, 16, 32, 4.8, 105),
+        cpu("Ryzen 5 5600X3D", 229, 6, 12, 4.4, 105), cpu("Ryzen 5 4500", 129, 6, 12, 4.1, 65), cpu("Ryzen 5 4600G", 154, 6, 12, 4.2, 65)
       ] },
       { id: "ryzen3000", label: "AM4 · Ryzen 3000", brand: "amd", items: [
         cpu("Ryzen 9 3950X", 749, 16, 32, 4.7, 105), cpu("Ryzen 9 3900X", 499, 12, 24, 4.6, 105),
         cpu("Ryzen 7 3800X", 399, 8, 16, 4.5, 105), cpu("Ryzen 7 3700X", 329, 8, 16, 4.4, 65),
         cpu("Ryzen 5 3600X", 249, 6, 12, 4.4, 95), cpu("Ryzen 5 3600", 199, 6, 12, 4.2, 65),
-        cpu("Ryzen 5 3500X", 159, 6, 6, 4.1, 65), cpu("Ryzen 3 3300X", 120, 4, 8, 4.3, 65)
+        cpu("Ryzen 5 3500X", 159, 6, 6, 4.1, 65), cpu("Ryzen 3 3300X", 120, 4, 8, 4.3, 65),
+        cpu("Ryzen 5 3600XT", 249, 6, 12, 4.5, 95), cpu("Ryzen 5 3400G", 149, 4, 8, 4.2, 65)
       ] },
       { id: "ryzen2000", label: "AM4 · Ryzen 2000 / 1000", brand: "amd", items: [
         cpu("Ryzen 7 2700X", 329, 8, 16, 4.3, 105), cpu("Ryzen 7 2700", 299, 8, 16, 4.1, 65),
@@ -148,7 +157,8 @@ export const PART_GROUPS = [
         spec("32GB DDR4 3200", "RAM / Memory", [["Kit", "2×16 GB"], ["Speed", "3200 MT/s"]]),
         spec("32GB DDR4 3600", "RAM / Memory", [["Kit", "2×16 GB"], ["Speed", "3600 MT/s"]]),
         spec("64GB DDR4 3200", "RAM / Memory", [["Kit", "2×32 GB"], ["Speed", "3200 MT/s"]]),
-        spec("8GB DDR4 RAM lot", "RAM / Memory", [["Kit", "Lot of 8GB sticks"], ["Speed", "3000+ MT/s"]], { query: "8GB DDR4 desktop RAM lot" })
+        spec("8GB DDR4 RAM lot", "RAM / Memory", [["Kit", "Lot of 8GB sticks"], ["Speed", "Any DDR4"]], { query: "8GB DDR4 RAM lot" }),
+        spec("16GB DDR4 RAM lot", "RAM / Memory", [["Kit", "Lot of 16GB sticks"], ["Speed", "Any DDR4"]], { query: "16GB DDR4 RAM lot" })
       ] }
     ]
   },
@@ -188,13 +198,40 @@ export const PART_GROUPS = [
       { id: "am4", label: "AM4", brand: "amd", items: [
         spec("B550 AM4 motherboard", "Motherboard", [["Socket", "AM4"], ["Chipset", "B550"]]),
         spec("X570 AM4 motherboard", "Motherboard", [["Socket", "AM4"], ["Chipset", "X570"]]),
-        spec("B450 AM4 motherboard", "Motherboard", [["Socket", "AM4"], ["Chipset", "B450"]])
+        spec("B450 AM4 motherboard", "Motherboard", [["Socket", "AM4"], ["Chipset", "B450"]]),
+        spec("X470 AM4 motherboard", "Motherboard", [["Socket", "AM4"], ["Chipset", "X470"]]),
+        spec("A520 AM4 motherboard", "Motherboard", [["Socket", "AM4"], ["Chipset", "A520"]])
       ] },
       { id: "intelboards", label: "Intel LGA1700 / 1851", brand: "intel", items: [
         spec("Z790 LGA1700 motherboard", "Motherboard", [["Socket", "LGA1700"], ["Chipset", "Z790"]]),
         spec("B760 LGA1700 motherboard", "Motherboard", [["Socket", "LGA1700"], ["Chipset", "B760"]]),
         spec("Z890 LGA1851 motherboard", "Motherboard", [["Socket", "LGA1851"], ["Chipset", "Z890"]]),
         spec("B860 LGA1851 motherboard", "Motherboard", [["Socket", "LGA1851"], ["Chipset", "B860"]])
+      ] }
+    ]
+  },
+  {
+    // Xeon E5 v3/v4 on X99 (LGA 2011-3): cheap many-core builds. Also feeds
+    // the Xeon deal alerts (scripts/xeon-deals.mjs).
+    id: "xeon", label: "Xeon / X99", icon: "cpu", series: [
+      { id: "xeoncpu", label: "Xeon E5 v3 / v4 CPUs", brand: "intel", items: [
+        xeon("2680v4"), xeon("2690v4"), xeon("2697v4"), xeon("2698v4"), xeon("2699v4"),
+        xeon("2667v4"), xeon("1650v4"), xeon("2680v3"), xeon("2678v3"), xeon("2699v3")
+      ] },
+      { id: "x99", label: "X99 boards", items: [
+        spec("X99 LGA 2011-3 motherboard", "Xeon motherboard", [["Socket", "LGA 2011-3"], ["Chipset", "X99"]], { query: "X99 motherboard LGA 2011-3" }),
+        spec("Huananzhi X99 motherboard", "Xeon motherboard", [["Socket", "LGA 2011-3"], ["Brand", "Huananzhi"]])
+      ] },
+      { id: "eccram", label: "DDR4 ECC RAM", items: [
+        spec("16GB DDR4 ECC RDIMM", "Xeon ECC RAM", [["Stick", "16 GB"], ["Type", "ECC registered"]], { query: "16GB DDR4 ECC REG RDIMM" }),
+        spec("16GB (2x8GB) DDR4 ECC 2400", "Xeon ECC RAM", [["Kit", "2×8 GB"], ["Speed", "2400 MT/s"], ["Type", "ECC registered"]], { query: "2x 8GB DDR4 2400 ECC REG" }),
+        spec("16GB (4x4GB) DDR4 ECC 2400", "Xeon ECC RAM", [["Kit", "4×4 GB"], ["Speed", "2400 MT/s"], ["Type", "ECC registered"]], { query: "4x 4GB DDR4 2400 ECC REG" }),
+        spec("32GB DDR4 ECC RDIMM", "Xeon ECC RAM", [["Stick", "32 GB"], ["Type", "ECC registered"]], { query: "32GB DDR4 ECC REG RDIMM" }),
+        spec("DDR4 ECC RAM lot", "Xeon ECC RAM", [["Kit", "Lot / kit"], ["Type", "ECC"]], { query: "DDR4 ECC RAM lot" })
+      ] },
+      { id: "xeoncombo", label: "Xeon combos", items: [
+        spec("X99 Xeon combo", "Xeon combo", [["Kit", "CPU + board"]], { query: "X99 motherboard Xeon combo" }),
+        spec("X99 Xeon combo with ECC RAM", "Xeon combo", [["Kit", "CPU + board + ECC RAM"]], { query: "X99 Xeon combo kit DDR4 ECC" })
       ] }
     ]
   },

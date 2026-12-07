@@ -18,7 +18,7 @@ import { PART_GROUPS } from "../shared/partCatalog.js";
 import { modelSlug } from "../api/_lib/snapshots.js";
 import { buildMarket, rankDeals, shippingFields, qualifyOffers } from "../api/_lib/market.js";
 import { normalizeListingText, evaluateListing } from "../api/_lib/matching.js";
-import { findGreatDeals, sendAlerts } from "./deal-alerts.mjs";
+import { findGreatDeals, sendAlerts, recentAlerts, keepPrices } from "./deal-alerts.mjs";
 import { flipperSection, FLIPPER_SECTIONS } from "../api/_lib/flipper.js";
 import { readdirSync } from "node:fs";
 import { neweggListings, fetchNeweggCombos, NEWEGG_PROVIDER } from "./newegg.mjs";
@@ -39,11 +39,18 @@ const RUN_LIMIT_MS = Number(args["time-limit"] ?? 20 * 60 * 1000);
 const NEWEGG_STALE_H = 6;
 const NEWEGG_PER_RUN = Number(args["newegg-per-run"] ?? 30);
 const NEWEGG_GAP_MS = 4000;
-// Deal watcher: every few minutes, the newest eBay listings per part type
+// Deal watcher: every 3 minutes, the newest eBay listings per part type
 // (one eBay call each) are checked against the saved used markets and good
-// deals are pushed right away. 7 calls / 6 min ≈ 1,200 eBay calls a day.
-const WATCH_GAP_MS = Number(args["watch-gap-s"] ?? 360) * 1000;
-const WATCH_TYPES = { gpu: "gpu", cpu: "cpu", ram: "ram", ssd: "ssd", psu: "psu", mobo: "motherboard", case: "case" };
+// deals are pushed right away. The CORE types (GPUs, bulk RAM, AM4 CPUs) are
+// read every cycle; the others take turns, 2 per cycle (each every ~10 min).
+// 5 calls / 3 min while the watcher runs (~43 of every 60 min) ≈ 1,700 eBay
+// calls a day; with the hourly refresh that stays under eBay's 5,000/day.
+const WATCH_GAP_MS = Number(args["watch-gap-s"] ?? 180) * 1000;
+// watch type (see api/deals/search.js) -> catalog part group it's matched against
+export const WATCH_TYPES = { gpu: "gpu", ramlot: "ram", cpu: "cpu", ssd: "ssd", mobo: "motherboard", gpu2: "gpu", gpu3: "gpu", ram: "ram", psu: "psu", case: "case" };
+export const WATCH_CORE = ["gpu", "ramlot", "cpu"];
+const WATCH_ROTATE = Object.keys(WATCH_TYPES).filter(t => !WATCH_CORE.includes(t));
+export const watchTypesFor = (cycle, perCycle = 2) => [...WATCH_CORE, ...Array.from({ length: perCycle }, (_, i) => WATCH_ROTATE[(cycle * perCycle + i) % WATCH_ROTATE.length])];
 // Amazon search pages: gentler still (each model about every 8 hours).
 const AMAZON_STALE_H = 20;
 const AMAZON_PER_RUN = Number(args["amazon-per-run"] ?? 10);
@@ -325,22 +332,18 @@ async function main() {
         }
         return live;
       };
-      while (Date.now() - started < RUN_LIMIT_MS * 0.9 - 60000) {
-        const cycle = Date.now();
-        const fresh = [];
-        for (const [type, group] of Object.entries(WATCH_TYPES)) {
-          try {
-            const d = await getJson(SITE + "/api/deals/search?q=watch&watch=" + type, 30000);
-            for (const o of d.ok ? d.offers || [] : []) {
-              const id = o.providerItemId || o.url;
-              if (!id || seen.has(id)) continue;
-              seen.add(id);
-              if (o.freshness && hoursSince(o.freshness) > 3) continue; // only just-posted listings
-              fresh.push({ o, group });
-            }
-          } catch (e) { log.errors.push("watch " + type + ": " + e.message); }
-        }
+      // Metrics per watch type: listings seen, matched to a catalog model,
+      // alerts sent, and minutes from eBay listing time to the alert.
+      const byType = (log.watchByType ||= {});
+      const latency = (log.alertLatencyMin ||= []);
+      // Each search's new listings are checked and alerted right away (not
+      // after the whole cycle), so a GPU found by the first search doesn't
+      // wait for the other four.
+      const processType = async (type, fresh) => {
+        const m = (byType[type] ||= { seen: 0, matched: 0, alerts: 0 });
+        m.seen += fresh.length;
         log.watched = (log.watched || 0) + fresh.length;
+        if (!fresh.length) return;
         // Put each new listing under every catalog model it really matches.
         const overlay = new Map(), newUrls = new Set();
         for (const { o, group } of fresh) for (const item of byGroup[group] || []) {
@@ -351,25 +354,48 @@ async function main() {
           overlay.set(path, { item, snap: { ...snap, results: [...items, ...(snap.results || []).filter(x => x.url !== items[0].url)] } });
           newUrls.add(items[0].url);
         }
-        if (newUrls.size) {
-          const read = async p => overlay.get(p)?.snap || readJson(join(DATA, p), null);
-          const deals = (await findGreatDeals(DATA, { read })).filter(d => newUrls.has(d.key));
-          if (deals.length) {
-            const r = await sendAlerts(deals, { topic, alerted: state.alerted || [], verify });
-            state.alerted = [...r.sent, ...(state.alerted || [])].slice(0, 2000);
-            log.watchAlerts = (log.watchAlerts || 0) + r.sent.length;
-            if (r.sent.length) console.log(`watcher: ${r.sent.length} new deal alert(s) sent`);
-          }
-          // Keep the new listings so the site shows them too.
-          for (const { item, snap } of overlay.values()) {
-            const { market, ranked } = rerank(snap.results, item);
-            saveModel(item, { ...snap, market, resultCount: ranked.length, results: capResults(ranked) }, { history: false });
-          }
-          log.watchNew = (log.watchNew || 0) + newUrls.size;
+        if (!newUrls.size) return;
+        m.matched += newUrls.size;
+        const read = async p => overlay.get(p)?.snap || readJson(join(DATA, p), null);
+        const deals = (await findGreatDeals(DATA, { read })).filter(d => newUrls.has(d.key));
+        if (deals.length) {
+          const r = await sendAlerts(deals, { topic, alerted: state.alerted || [], alertedPrices: state.alertedPrices || {}, recent: state.alertLog || [], verify });
+          state.alerted = [...r.sent, ...(state.alerted || [])].slice(0, 2000);
+          state.alertedPrices = keepPrices({ ...(state.alertedPrices || {}), ...r.prices }, state.alerted);
+          state.alertLog = recentAlerts([...(state.alertLog || []), ...r.log]);
+          log.watchAlerts = (log.watchAlerts || 0) + r.sent.length;
+          m.alerts += r.sent.length;
+          for (const d of deals) if (r.sent.includes(d.key) && d.freshness) latency.push(Math.round((Date.now() - Date.parse(d.freshness)) / 60000));
+          if (r.sent.length) console.log(`watcher (${type}): ${r.sent.length} new deal alert(s) sent`);
+        }
+        // Keep the new listings so the site shows them too.
+        for (const { item, snap } of overlay.values()) {
+          const { market, ranked } = rerank(snap.results, item);
+          saveModel(item, { ...snap, market, resultCount: ranked.length, results: capResults(ranked) }, { history: false });
+        }
+        log.watchNew = (log.watchNew || 0) + newUrls.size;
+      };
+      let cycleNo = 0;
+      while (Date.now() - started < RUN_LIMIT_MS - 120000) {
+        const cycle = Date.now();
+        for (const type of watchTypesFor(cycleNo++)) {
+          const group = WATCH_TYPES[type], fresh = [];
+          try {
+            const d = await getJson(SITE + "/api/deals/search?q=watch&watch=" + type, 30000);
+            for (const o of d.ok ? d.offers || [] : []) {
+              const id = o.providerItemId || o.url;
+              if (!id || seen.has(id)) continue;
+              seen.add(id);
+              if (o.freshness && hoursSince(o.freshness) > 3) continue; // only just-posted listings
+              fresh.push({ o, group });
+            }
+            await processType(type, fresh);
+          } catch (e) { log.errors.push("watch " + type + ": " + e.message); }
         }
         state.watchSeen = [...seen].slice(-5000);
         await new Promise(r => setTimeout(r, Math.max(5000, WATCH_GAP_MS - (Date.now() - cycle))));
       }
+      if (latency.length) { const a = [...latency].sort((p, q) => p - q); log.alertLatencyMedianMin = a[Math.floor(a.length / 2)]; }
       if (log.watched) console.log(`watcher: ${log.watched} new listings seen, ${log.watchNew || 0} matched, ${log.watchAlerts || 0} alerts`);
     };
 
@@ -471,9 +497,14 @@ async function main() {
       const deals = await findGreatDeals(DATA);
       // Ask eBay (through the site) which deal listings are still for sale.
       const verify = async urls => (await checkEbay(urls)).live;
-      const { sent, candidates, quiet } = await sendAlerts(deals, { topic, alerted: state.alerted || [], verify });
+      const { sent, log: sentLog, candidates, quiet, prices } = await sendAlerts(deals, { topic, alerted: state.alerted || [], alertedPrices: state.alertedPrices || {}, recent: state.alertLog || [], verify });
       if (quiet) console.log("deal alerts: quiet hours, none sent");
       state.alerted = [...sent, ...(state.alerted || [])].slice(0, 2000);
+      state.alertedPrices = keepPrices({ ...(state.alertedPrices || {}), ...prices }, state.alerted);
+      // Metrics: qualifying deals and alerts per part type.
+      log.dealsByFamily = deals.reduce((o, d) => (o[d.family] = (o[d.family] || 0) + 1, o), {});
+      log.alertsByFamily = sentLog.reduce((o, r) => (o[r.f] = (o[r.f] || 0) + 1, o), {});
+      state.alertLog = recentAlerts([...(state.alertLog || []), ...sentLog]);
       log.alerts = sent.length;
       console.log(`deal alerts: ${sent.length} sent of ${candidates} deals`);
     } catch (e) { log.errors.push("alerts: " + e.message); }

@@ -7,6 +7,7 @@
 import { resolveCatalogPart, GPUS, CPUS } from "../../shared/catalog.js";
 import { SNIPER_CATEGORIES } from "../../shared/sniper.js";
 import { caseAttributes } from "../../shared/caseAttrs.js";
+import { classifyXeon, XEON_CATEGORY_TYPE, xeonKeyOf } from "../../shared/xeon.js";
 
 // ---------------------------------------------------------------------------
 // Text normalization
@@ -89,6 +90,7 @@ export function conditionMatches(actual, requested) {
 // ---------------------------------------------------------------------------
 export function categoryKind(category) {
   const c = String(category || "").toLowerCase().trim();
+  if (c.startsWith("xeon")) return "xeon";
   if (c === "gpu" || c.includes("graphics")) return "gpu";
   if (c === "cpu" || c === "processor") return "cpu";
   if (c === "ssd / nvme" || c === "ssd / storage" || c === "storage") return "ssd";
@@ -380,7 +382,8 @@ export function evaluateListing({ title, query, category, structuredCondition = 
 
   // Incomplete / accessory / form-factor ------------------------------------
   const incomplete = hasUnnegated(t, INCOMPLETE_RE);
-  if (incomplete) return reject("incomplete", incomplete);
+  // "X99 combo, no RAM" is still a complete CPU + board combo.
+  if (incomplete && !(kind === "xeon" && /^no (?:ram|ssd|hdd|psu|gpu)$/.test(incomplete))) return reject("incomplete", incomplete);
   if (/\bmonitor\b/.test(String(category || "").toLowerCase()) && /\bportable\b/.test(t) && !/\bportable\b/.test(q)) return reject("form-factor-mismatch", "portable monitor");
   const boxOnly = kind !== "case" && boxOnlyTitle(t);
   if (boxOnly) return reject("box-only", boxOnly);
@@ -482,13 +485,18 @@ export function evaluateListing({ title, query, category, structuredCondition = 
     const tGens = new Set([...t.matchAll(/\bddr([345])\b/g)].map(m => m[1]));
     if (tGens.size > 1) return reject("multiple-variants", "DDR generations");
     if (qGen && tGens.size && !tGens.has(qGen)) return reject("generation-mismatch", "DDR" + [...tGens][0]);
-    // Bulk lots ("8GB DDR4 RAM lot"): any number of 8GB sticks; the stick
-    // count and per-kit price are worked out later (Flipper Deals).
+    // Bulk lots ("8GB DDR4 RAM lot", "16GB DDR4 RAM lot"): any number of
+    // sticks of that size; the stick count and per-stick price are worked
+    // out later (Flipper Deals / deal alerts).
     const bulk = /\blot\b/.test(q);
     if (bulk) {
-      if (!/(?:\b|x)8gb\b/.test(t)) return reject("capacity-mismatch", "not 8GB sticks");
-      if (/\b(?:4|16|32|64)gb\b/.test(t.replace(/\b\d{1,2}\s*x\s*8gb\b/g, " ").replace(/\b(?:16|32|64|80|96|128|160)gb\s*\(?\s*\d{1,2}\s*x\s*8gb/g, " ")) && !/\b\d{1,2}\s*x\s*8gb\b/.test(t)) return reject("multiple-variants", "mixed stick sizes");
-      consumed.add("lot"); consumed.add("8gb");
+      const g = q.match(/\b(8|16|32)gb\b/)?.[1] || "8";
+      const kitRe = new RegExp("\\b\\d{1,2}\\s*x\\s*" + g + "gb\\b", "g");
+      if (!new RegExp("(?:\\b|x)" + g + "gb\\b").test(t)) return reject("capacity-mismatch", "not " + g + "GB sticks");
+      const others = ["4", "8", "16", "32", "64"].filter(x => x !== g).join("|");
+      const rest = t.replace(kitRe, " ").replace(new RegExp("\\b(?:16|32|64|80|96|128|160|192|256|512)gb\\s*\\(?\\s*\\d{1,2}\\s*x\\s*" + g + "gb", "g"), " ");
+      if (new RegExp("\\b(?:" + others + ")gb\\b").test(rest) && !new RegExp(kitRe.source).test(t)) return reject("multiple-variants", "mixed stick sizes");
+      consumed.add("lot"); consumed.add(g + "gb");
     }
     const qTotal = bulk ? 0 : ramTotal(q);
     if (qTotal) {
@@ -580,6 +588,26 @@ export function evaluateListing({ title, query, category, structuredCondition = 
       if (!sizes.has(qSize)) return reject("size-mismatch", [...sizes][0] + "mm");
       consumed.add(qSize); consumed.add(qSize + "mm");
     }
+  } else if (kind === "xeon") {
+    // Xeon / X99 models keep one kind of listing each (CPU, board, ECC RAM
+    // or combo); the classifier rejects servers, PCs, ES chips and DDR3.
+    const want = XEON_CATEGORY_TYPE[String(category || "").toLowerCase().trim()];
+    const x = classifyXeon(title);
+    if (!x.type) return reject(x.reason === "complete-system" ? "complete-system" : x.reason === "multiple-models" ? "multiple-models" : "model-mismatch", x.reason);
+    if (want && x.type !== want) return reject(x.type === "combo" ? "bundle-or-combo" : "model-mismatch", x.type);
+    if (want === "cpu") {
+      const key = xeonKeyOf(String(query).trim());
+      if (key && x.cpu !== key) return reject("model-mismatch", x.cpu);
+    }
+    if (want === "board" && /\bhuananzhi\b/.test(q) && !/\bhuananzhi\b/.test(t)) return reject("model-mismatch", "not Huananzhi");
+    if (want === "ram") {
+      const qStick = Number(q.match(/\b(4|8|16|32|64)gb\b/)?.[1]);
+      if (qStick && x.stick !== qStick) return reject("capacity-mismatch", x.stick + "GB sticks");
+      if (/\blot\b/.test(q) && x.sticks < 2) return reject("model-not-stated", "not a lot");
+    }
+    // "X99 Xeon combo" = CPU + board; the "... ECC" combo also has RAM.
+    if (want === "combo" && /\becc\b/.test(q) !== !!x.ramGb) return reject("model-mismatch", x.ramGb ? "combo includes RAM" : "no RAM in combo");
+    softFloor = 0;
   } else if (kind === "pc") {
     if (/\b(?:laptop|notebook|case only|barebones?|no gpu|no cpu)\b/.test(t)) return reject("incomplete", "not a complete desktop");
     const gpuKey = expectedGpu(query).key;

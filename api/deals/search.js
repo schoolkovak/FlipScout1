@@ -21,7 +21,10 @@ export default async function handler(req, res) {
   // GET ?watch=<part type> (deal watcher): the newest Buy It Now listings in
   // that eBay category, newest first, as raw offers. One eBay call.
   if (isGet && q.watch) {
-    const WATCH = { gpu: ["graphics card", "GPU"], cpu: ["ryzen processor", "CPU"], ram: ["ddr4 8gb desktop", "RAM / Memory"], ssd: ["ssd", "SSD / Storage"], psu: ["power supply", "Power Supply / PSU"], mobo: ["motherboard", "Motherboard"], case: ["pc case", "PC Case"] };
+    // gpu2 / ramlot / cpu widen the net where alerts were thin: titles that
+    // don't say "graphics card", RAM lots, and every Ryzen (not just
+    // "ryzen processor"). Boards: AM4 only (no Intel boards alert).
+    const WATCH = { gpu: ["graphics card", "GPU"], gpu2: ["rtx", "GPU"], gpu3: ["radeon", "GPU"], cpu: ["ryzen", "CPU"], ram: ["ddr4 desktop", "RAM / Memory"], ramlot: ["ddr4 lot", "RAM / Memory"], ssd: ["ssd", "SSD / Storage"], psu: ["power supply", "Power Supply / PSU"], mobo: ["am4 motherboard", "Motherboard"], case: ["pc case", "PC Case"], xeon: ["xeon e5", "Xeon CPU"] };
     const w = WATCH[String(q.watch)];
     if (!w) return res.status(400).json({ error: "unknown watch type" });
     try {
