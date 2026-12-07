@@ -26,7 +26,7 @@ Every alert title starts with `Tier N:`. The tier comes from how far under resal
 | 4 | 25%+ under | default |
 | 5 | 20%+ under | low (no sound) |
 
-Better tiers are sent first. Each alert also shows when it was listed in Eastern time, e.g. `Listed 12/6 7:44pm (12 min ago)`.
+Better tiers are sent first. Each alert has a **Sold prices** button that opens eBay's sold listings for that part. Each alert also shows when it was listed in Eastern time, e.g. `Listed 12/6 7:44pm (12 min ago)`.
 
 Never alerts: for parts / untested / locked (PSB, BIOS) / read-description / local-pickup-only listings, laptop GPU chips, sellers under 95% feedback, and $100+ items from sellers with no feedback or under 5 ratings.
 

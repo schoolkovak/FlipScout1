@@ -1172,3 +1172,23 @@ test("GPUs: a single-fan card far under resale doesn't alert; a dual-fan one doe
   const got = (await findGreatDeals(dir)).filter(d => d.family === "gpu").map(d => d.price);
   assert.deepEqual(got, [141]);
 });
+
+test("ntfy: 'Sold prices' button opens eBay sold listings for the part", async () => {
+  const { alertMessage } = await import("./deal-alerts.mjs");
+  const m = alertMessage({ model: "RTX 3060 12GB", price: 150, market: 210, underPct: 29, itemProfit: 20, url: "https://www.ebay.com/itm/1", title: "MSI RTX 3060" });
+  assert.equal(m.headers.Actions, "view, Sold prices, https://www.ebay.com/sch/i.html?_nkw=RTX%203060%2012GB&LH_Sold=1&LH_Complete=1");
+  const ram = alertMessage({ model: "8x8GB DDR4 lot", soldQuery: "8GB DDR4 desktop RAM", price: 200, url: "https://www.ebay.com/itm/2", title: "x" });
+  assert.match(ram.headers.Actions, /_nkw=8GB%20DDR4%20desktop%20RAM&/);
+  const ssd = alertMessage({ model: "500GB SATA SSD x5", price: 200, url: "https://www.ebay.com/itm/3", title: "x" });
+  assert.match(ssd.headers.Actions, /_nkw=500GB%20SATA%20SSD&/, "per-drive search, not the lot size");
+  assert.ok(/^[\x20-\x7e]*$/.test(m.headers.Actions), "ASCII header");
+});
+
+test("CPUs: APUs that say 'Radeon Graphics' are still just a CPU; CPU + graphics card bundles aren't", async () => {
+  const { findGreatDeals } = await import("./deal-alerts.mjs");
+  const dir = await alertDir("fs-apu-", {
+    "Ryzen 5 5600G": [...[100, 105, 110, 115, 120].map(p => AL("AMD Ryzen 5 5600G with Radeon Graphics", p)), AL("AMD Ryzen 5 5600G 6-Core with Radeon Graphics", 60), AL("AMD Ryzen 5 5600G + Radeon RX 580 8GB", 62)]
+  });
+  const got = (await findGreatDeals(dir)).filter(d => d.family === "cpu").map(d => d.price);
+  assert.deepEqual(got, [60]);
+});

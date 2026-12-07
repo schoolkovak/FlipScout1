@@ -119,7 +119,9 @@ const SKIP_CPU = /\bryzen 3\b|\b1600(?:x|af| af)?\b/;
 const am4Cpus = () => [...new Set(PART_GROUPS.find(g => g.id === "cpu").series.filter(s => /^AM4/.test(s.label)).flatMap(s => s.items.map(i => i.name)))].filter(n => !SKIP_CPU.test(n.toLowerCase()));
 const USED = new Set(["used", "refurbished", "renewed", "open-box"]);
 // Whole computers and bundles listed under a CPU's name aren't the CPU.
-const NOT_JUST_CPU = /\b(?:workstation|desktop pc|gaming pc|computer|laptop|tower|motherboard|mobo|combo|bundle|lot|ram|ddr[45]|gpu|rtx|gtx|radeon|cooler only|fan only|heatsink only)\b/i;
+// "Radeon" alone is fine: APUs say "with Radeon Graphics" (5600G, 2400G...);
+// a Radeon graphics card in the title ("Radeon RX 580") is a bundle.
+const NOT_JUST_CPU = /\b(?:workstation|desktop pc|gaming pc|computer|laptop|tower|motherboard|mobo|combo|bundle|lot|ram|ddr[45]|gpu|rtx|gtx|radeon (?:rx(?! ?vega)|r[579]|hd|pro)|rx ?\d{3,4}|cooler only|fan only|heatsink only)\b/i;
 async function amdCpus(read) {
   const listings = [];
   for (const name of am4Cpus()) {
@@ -306,7 +308,7 @@ async function ramLots(read) {
     const itemProfit = netProfit(stickMarket, perStick, "ram");
     const profit = Math.round(itemProfit * info.sticks * 100) / 100;
     if (profit < 15) continue;
-    out.push({ key: x.url, sectionId: "ramlot", family: "ram", score: valueScore(underPct, profit), great: underPct >= GREAT_PCT && profit >= GREAT_PROFIT, itemProfit, marketKind: "used", section: "Bulk RAM", title: x.title, price: x.totalPrice, market: Math.round(resaleValue(comps) * 16 * 100) / 100, underPct, profit, url: x.url, model: `${info.sticks}x${info.size}GB DDR4 lot`, limit: "under $" + BULK_RAM_MAX_PER_16GB + " per 16GB", perUnit: each16, count: info.sticks, unitLabel: " per 16GB", unitNoun: "sticks", note: ddr4Speeds(x.title).length ? null : "Speed not listed: check it is 3000MHz+", image: x.image || null, freshness: x.freshness || null });
+    out.push({ key: x.url, sectionId: "ramlot", family: "ram", score: valueScore(underPct, profit), great: underPct >= GREAT_PCT && profit >= GREAT_PROFIT, itemProfit, marketKind: "used", section: "Bulk RAM", title: x.title, price: x.totalPrice, market: Math.round(resaleValue(comps) * 16 * 100) / 100, underPct, profit, url: x.url, model: `${info.sticks}x${info.size}GB DDR4 lot`, soldQuery: `${info.size}GB DDR4 desktop RAM`, limit: "under $" + BULK_RAM_MAX_PER_16GB + " per 16GB", perUnit: each16, count: info.sticks, unitLabel: " per 16GB", unitNoun: "sticks", note: ddr4Speeds(x.title).length ? null : "Speed not listed: check it is 3000MHz+", image: x.image || null, freshness: x.freshness || null });
   }
   return out;
 }
@@ -494,6 +496,12 @@ export function listedAgo(freshness, now = new Date()) {
 // market (and your limit), when it was listed, the listing title. Tier 1
 // gets ❗ (ntfy shows the "exclamation" tag as an emoji before the title);
 // priority follows the tier. Header values stay plain ASCII.
+// eBay's sold listings for the part: one tap from the alert to check what
+// it really sells for (eBay's sold filter; the API has no sold prices).
+export function soldUrl(d) {
+  const q = String(d.soldQuery || d.model || "").replace(/×/g, "x").replace(/ x\d+$/, "").trim();
+  return q ? "https://www.ebay.com/sch/i.html?_nkw=" + encodeURIComponent(q) + "&LH_Sold=1&LH_Complete=1" : null;
+}
 export function alertMessage(d, now = new Date()) {
   const vs = d.marketKind === "new" ? "typical new price" : d.marketKind === "similar" ? "similar cases" : d.marketKind === "parts" ? "parts sold separately" : "resale";
   const unit = d.unitLabel || (d.perUnit ? " per drive" : "");
@@ -511,6 +519,6 @@ export function alertMessage(d, now = new Date()) {
   const body = [head, drop, ago, d.note, d.title].filter(Boolean).join("\n");
   return {
     body,
-    headers: { "Title": title, "Click": d.url, "Tags": d.target ? "dart,moneybag" : tier === 1 ? "exclamation,moneybag" : "moneybag", "Priority": TIER_PRIORITY[tier], ...(d.image ? { "Attach": d.image } : {}) }
+    headers: { "Title": title, "Click": d.url, "Tags": d.target ? "dart,moneybag" : tier === 1 ? "exclamation,moneybag" : "moneybag", "Priority": TIER_PRIORITY[tier], ...(soldUrl(d) ? { "Actions": "view, Sold prices, " + soldUrl(d) } : {}), ...(d.image ? { "Attach": d.image } : {}) }
   };
 }
