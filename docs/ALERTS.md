@@ -9,7 +9,7 @@ Code: `scripts/deal-alerts.mjs` (rules, ranking, message), `scripts/build-snapsh
 | GPUs | Used-market rules above (no launch-MSRP cap). Never RX 5500 XT. No single-fan cards when the title shows it ("single fan", "1 fan", ITX, ASUS Phoenix, blower); no fan count in the title still alerts |
 | CPUs | AM4 Ryzen under $100. No Ryzen 3, no Ryzen 5 1600 / 1600X / 1600 AF, no Intel |
 | Motherboards | AM4 only (never Intel, incl. X99). Any AM4 board under $70 |
-| RAM | Bulk only: 4+ desktop DDR4 sticks of 8GB+, no stated speed under 3000MHz (no speed listed still alerts, with a "speed not listed" note), under $59 per 16GB (shown per 16GB). No ECC RAM alerts (off since Dec 12, 2026) (plus the 16GB ECC $40 build target) |
+| RAM | Bulk only: 4+ desktop DDR4 sticks of 8GB+, no stated speed under 3000MHz (no speed listed still alerts, with a "speed not listed" note), under $59 per 16GB (shown per 16GB). No ECC RAM alerts (off since Dec 12, 2026) |
 | SSDs | Per drive: NVMe 500GB ≤ $40, 1TB ≤ $90, 2TB ≤ $180; SATA under $50. Also 20%+ under resale when known. No mSATA, Apple, HDDs |
 | PSUs | 650W under $32; 750W under $45 |
 | Targets | RX 580 8GB ≤ $65 (the 16GB ECC target is off) |
