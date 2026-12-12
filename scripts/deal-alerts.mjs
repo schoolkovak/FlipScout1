@@ -152,11 +152,11 @@ const ramSpeed = title => Math.max(0, ...[...String(title).toLowerCase().matchAl
 const ecc16 = title => { const r = classifyXeon(title); return r.type === "ram" && r.gb === 16 && (r.stick === 8 || r.stick === 4) && ramSpeed(title) >= 2400; };
 export const PRICE_TARGETS = [
   { model: "RX 580 8GB", max: 65, min: 25, gpu: true },
-  { model: "16GB DDR4 ECC 2400+", models: ["16GB (2x8GB) DDR4 ECC 2400", "16GB (4x4GB) DDR4 ECC 2400", "DDR4 ECC RAM lot"], max: 40, min: 8, match: ecc16 }
+  { off: true, model: "16GB DDR4 ECC 2400+", models: ["16GB (2x8GB) DDR4 ECC 2400", "16GB (4x4GB) DDR4 ECC 2400", "DDR4 ECC RAM lot"], max: 40, min: 8, match: ecc16 }
 ];
 async function targetDeals(read) {
   const out = [];
-  for (const t of PRICE_TARGETS) {
+  for (const t of PRICE_TARGETS.filter(t => !t.off)) {
     const rows = [];
     for (const m of t.models || [t.model]) rows.push(...((await read(modelPath(m)))?.results || []).filter(x => !t.match || t.match(x.title)));
     const used = rows.filter(x => USED.has(x.condition)).map(x => x.totalPrice).filter(n => n > 0).sort((a, b) => a - b);
@@ -328,7 +328,9 @@ const money = n => "$" + Number(n).toFixed(2).replace(/\.00$/, "");
 // limits); Intel boards (incl. X99) and Xeon combos with boards never alert.
 // CPUs: AM4 Ryzen under $100 only (amdCpus), so Intel and Xeon CPUs don't alert.
 const ALERT_SECTIONS = ["psunew", "psu", "mobo", "gpu", "whitecases"];
-const XEON_ALERT_SECTIONS = ["eccram"];
+// No ECC RAM alerts at all (Natalie, Dec 12 2026: ECC lots and the 16GB
+// ECC target kept sending server RAM under 3000MHz). The site still lists it.
+const XEON_ALERT_SECTIONS = [];
 
 export async function findGreatDeals(dataDir, { read: readOverride } = {}) {
   const read = readOverride || (async path => { try { return JSON.parse(readFileSync(join(dataDir, path), "utf8")); } catch { return null; } });

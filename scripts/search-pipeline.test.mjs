@@ -853,7 +853,7 @@ test("Xeon / X99: each model keeps only its kind of listing", () => {
   assert.equal(combo("Xeon E5-2697 v4 + X99 Motherboard + 64GB DDR4 ECC + 512GB SSD", "X99 Xeon combo kit DDR4 ECC"), false, "SSD thrown in");
 });
 
-test("Xeon / Intel: no Intel CPU, X99 board or Xeon combo alerts; ECC RAM only as bulk lots", async () => {
+test("Xeon / Intel: no Intel CPU, X99 board, Xeon combo or ECC RAM alerts", async () => {
   const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
@@ -873,16 +873,9 @@ test("Xeon / Intel: no Intel CPU, X99 board or Xeon combo alerts; ECC RAM only a
   // The Xeon sections still find these (the site shows them)…
   const xs = await xeonSections(async p => { try { return JSON.parse((await import("node:fs")).readFileSync(join(dir, p), "utf8")); } catch { return null; } });
   assert.ok(xs.xeoncpu.listings.length && xs.xeoncombo.listings.length);
-  // …but only the 4-stick ECC lot alerts.
+  // …but none of them alert (no ECC RAM either, Natalie Dec 12 2026).
   const deals = await findGreatDeals(dir);
-  assert.deepEqual(deals.map(d => d.sectionId), ["eccram"]);
-  assert.equal(deals[0].model, "64GB DDR4 ECC (4×16GB)");
-  assert.equal(deals[0].market, 78);
-  assert.equal(deals[0].itemProfit, 17.36, "$78 less 13% fees and $2.50 shipping − $48");
-  assert.equal(deals[0].great, false, "38% under, but under $20 after fees");
-  const msg = alertMessage(deals[0]);
-  assert.equal(msg.headers.Title, "Tier 2: 64GB DDR4 ECC (4x16GB) $48", "ASCII title");
-  assert.equal(msg.headers.Tags, "moneybag");
+  assert.deepEqual(deals.map(d => d.sectionId), []);
 });
 
 test("price target: any RX 580 8GB at $65 or less alerts, ahead of other deals and outside the family limits", async () => {
@@ -910,7 +903,7 @@ test("price target: any RX 580 8GB at $65 or less alerts, ahead of other deals a
   assert.match(posts[0].body, /under your \$65 target · used market ~\$70/);
 });
 
-test("price target: 16GB DDR4 ECC 2400+ (2×8GB or 4×4GB) at $40 or less", async () => {
+test("price target: the 16GB ECC target is off (no ECC alerts)", async () => {
   const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
@@ -932,7 +925,8 @@ test("price target: 16GB DDR4 ECC 2400+ (2×8GB or 4×4GB) at $40 or less", asyn
     L("4x 4GB DDR4 2133 ECC REG", 15)
   ] }));
   const t = (await findGreatDeals(dir)).filter(d => d.target === 40).map(d => d.price).sort((a, b) => a - b);
-  assert.deepEqual(t, [18, 22, 26, 32, 38], "2133 is too slow, 4×8GB isn't 16GB, $44 is over");
+  assert.deepEqual(t, [], "ECC alerts are off");
+  assert.deepEqual((await findGreatDeals(dir)).filter(d => /ecc/i.test(d.title)), []);
 });
 
 test("SSDs: NVMe 500GB ≤ $40, 1TB ≤ $90, 2TB ≤ $180; SATA under $50; per drive for lots; 2 a batch, 6 a day", async () => {
