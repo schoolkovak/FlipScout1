@@ -310,7 +310,7 @@ async function ramLots(read) {
     const itemProfit = netProfit(stickMarket, perStick, "ram");
     const profit = Math.round(itemProfit * info.sticks * 100) / 100;
     if (profit < 15) continue;
-    out.push({ key: x.url, sectionId: "ramlot", family: "ram", score: valueScore(underPct, profit), great: underPct >= GREAT_PCT && profit >= GREAT_PROFIT, itemProfit, marketKind: "used", section: "Bulk RAM", title: x.title, price: x.totalPrice, market: Math.round(resaleValue(comps) * 16 * 100) / 100, underPct, profit, url: x.url, model: `${info.sticks}x${info.size}GB DDR4 lot`, soldQuery: `${info.size}GB DDR4 desktop RAM`, limit: "under $" + BULK_RAM_MAX_PER_16GB + " per 16GB", perUnit: each16, count: info.sticks, unitLabel: " per 16GB", unitNoun: "sticks", note: ddr4Speeds(x.title).length ? null : "Speed not listed: check it is 3000MHz+", image: x.image || null, freshness: x.freshness || null });
+    out.push({ key: x.url, sectionId: "ramlot", family: "ram", score: valueScore(underPct, profit), great: underPct >= GREAT_PCT && profit >= GREAT_PROFIT, itemProfit, marketKind: "used", section: "Bulk RAM", title: x.title, price: x.totalPrice, market: Math.round(resaleValue(comps) * info.size * 2 * 100) / 100, underPct, profit, url: x.url, model: `${info.sticks}x${info.size}GB DDR4 lot`, soldQuery: `${info.size}GB DDR4 desktop RAM`, limit: "under " + money(BULK_RAM_MAX_PER_16GB * info.size * 2 / 16) + " per 2 sticks", perUnit: Math.round(x.totalPrice / info.sticks * 2 * 100) / 100, count: info.sticks, unitLabel: " per 2 sticks", unitNoun: "sticks", note: ddr4Speeds(x.title).length ? null : "Speed not listed: check it is 3000MHz+", image: x.image || null, freshness: x.freshness || null });
   }
   return out;
 }

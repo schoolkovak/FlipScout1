@@ -1075,11 +1075,12 @@ test("bulk RAM: 4+ desktop DDR4 sticks, not under 3000MHz, under $59 per 16GB; 2
   const deals = (await findGreatDeals(dir)).filter(d => d.family === "ram");
   assert.deepEqual(deals.map(d => d.model).sort(), ["4x16GB DDR4 lot", "4x16GB DDR4 lot", "8x8GB DDR4 lot"], "$62.50 per 16GB is over; 2666 / 2400 lots are under 3000MHz; 2-stick 'bulk' kit, assorted lot and laptop RAM are out");
   const lot = deals.find(d => d.count === 8);
-  assert.equal(lot.perUnit, 50, "$200 for 64GB = $50 per 16GB");
-  assert.equal(lot.unitLabel, " per 16GB");
-  assert.equal(lot.limit, "under $59 per 16GB");
-  assert.equal(lot.market, 78, "35th percentile of ~$38–42 8GB sticks, per 16GB");
-  assert.equal(deals.find(d => d.price === 110).perUnit, 27.5, "$110 for 64GB");
+  assert.equal(lot.perUnit, 50, "$200 for 8 sticks = $50 per 2 sticks");
+  assert.equal(lot.unitLabel, " per 2 sticks");
+  assert.equal(lot.limit, "under $59 per 2 sticks", "$59 per 16GB = $59 per 2x8GB");
+  assert.equal(lot.market, 78, "35th percentile of ~$38–42 8GB sticks, per 2 sticks");
+  assert.equal(deals.find(d => d.price === 110).perUnit, 55, "$110 for 4x16GB = $55 per 2 sticks");
+  assert.equal(deals.find(d => d.price === 110).limit, "under $118 per 2 sticks", "2x16GB = 32GB");
   assert.equal(deals.find(d => d.price === 110).note, null);
   assert.equal(deals.find(d => d.price === 100).note, "Speed not listed: check it is 3000MHz+", "no speed listed: still alerts, with a note");
   assert.deepEqual(ramLotInfo("Kingston 32GB (4x8GB) DDR4-2666"), { sticks: 4, size: 8, gb: 32 });
@@ -1101,9 +1102,9 @@ test("ntfy: 'Listed 12/6 7:44pm (N min ago)' from eBay's listing date; plain-ASC
   assert.equal(listedAgo("2026-12-06T17:00:00Z", now), "Listed 12/6 12:00pm (3 h ago)");
   assert.equal(listedAgo("2026-12-01T05:30:00Z", now), "Listed 12/1 12:30am (6 days ago)");
   assert.equal(listedAgo(null, now), null);
-  const m = alertMessage({ model: "8x8GB DDR4 lot", price: 200, perUnit: 50, count: 8, unitLabel: " per 16GB", limit: "under $59 per 16GB", market: 80, underPct: 38, title: "Lot of 8 8GB DDR4", url: "https://www.ebay.com/itm/1", freshness: "2026-12-06T19:48:00Z", great: false }, now);
+  const m = alertMessage({ model: "8x8GB DDR4 lot", price: 200, perUnit: 50, count: 8, unitLabel: " per 2 sticks", limit: "under $59 per 2 sticks", market: 80, underPct: 38, title: "Lot of 8 8GB DDR4", url: "https://www.ebay.com/itm/1", freshness: "2026-12-06T19:48:00Z", great: false }, now);
   assert.equal(m.headers.Title, "Tier 2: 8x8GB DDR4 lot $200");
-  assert.equal(m.body, "$200 incl. shipping = $50 per 16GB · under $59 per 16GB · resale ~$80 per 16GB (38% under)\nListed 12/6 2:48pm (12 min ago)\nLot of 8 8GB DDR4");
+  assert.equal(m.body, "$200 incl. shipping = $50 per 2 sticks · under $59 per 2 sticks · resale ~$80 per 2 sticks (38% under)\nListed 12/6 2:48pm (12 min ago)\nLot of 8 8GB DDR4");
 });
 
 test("deal watcher: GPUs, bulk RAM and CPUs every cycle; 12 more searches take turns, 4 a cycle", async () => {
