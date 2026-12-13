@@ -853,7 +853,7 @@ test("Xeon / X99: each model keeps only its kind of listing", () => {
   assert.equal(combo("Xeon E5-2697 v4 + X99 Motherboard + 64GB DDR4 ECC + 512GB SSD", "X99 Xeon combo kit DDR4 ECC"), false, "SSD thrown in");
 });
 
-test("Xeon / Intel: no Intel CPU, X99 board, Xeon combo or ECC RAM alerts", async () => {
+test("Xeon / Intel: no Intel CPU, X99 board or Xeon combo alerts; ECC lots only when 45%+ under and $20+ profit", async () => {
   const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
@@ -873,9 +873,13 @@ test("Xeon / Intel: no Intel CPU, X99 board, Xeon combo or ECC RAM alerts", asyn
   // The Xeon sections still find these (the site shows them)…
   const xs = await xeonSections(async p => { try { return JSON.parse((await import("node:fs")).readFileSync(join(dir, p), "utf8")); } catch { return null; } });
   assert.ok(xs.xeoncpu.listings.length && xs.xeoncombo.listings.length);
-  // …but none of them alert (no ECC RAM either, Natalie Dec 12 2026).
+  // …but none of them alert: the ECC lot is 38% under, not a really good deal.
+  assert.deepEqual((await findGreatDeals(dir)).map(d => d.sectionId), []);
+  // A 4-stick ECC lot 49% under with $33 profit does alert.
+  save("16GB DDR4 ECC RDIMM", [...[18, 19, 20, 21, 22].map(p => L("Samsung 16GB DDR4 2400 ECC REG RDIMM", p)), L("Lot of 4 Hynix 16GB DDR4 2133 ECC Registered RDIMM", 40)]);
   const deals = await findGreatDeals(dir);
-  assert.deepEqual(deals.map(d => d.sectionId), []);
+  assert.deepEqual(deals.map(d => d.sectionId), ["eccram"]);
+  assert.ok(deals[0].underPct >= 45 && deals[0].profit >= 20, JSON.stringify(deals[0]));
 });
 
 test("price target: any RX 580 8GB at $65 or less alerts, ahead of other deals and outside the family limits", async () => {
@@ -991,13 +995,13 @@ test("motherboards: AM4 only (never Intel), any AM4 board only under $70", async
   const { findGreatDeals, isIntelBoard } = await import("./deal-alerts.mjs");
   const dir = await alertDir("fs-mobo-", {
     "B550 AM4 motherboard": [...[120, 125, 130, 135, 140].map(p => AL("MSI B550 Tomahawk AM4 ATX Motherboard", p)), AL("ASUS Prime B550M-A AM4 Motherboard", 69.99), AL("Gigabyte B550 Aorus Elite AM4 Motherboard", 85)],
-    "X570 AM4 motherboard": [...[190, 195, 200, 205, 210].map(p => AL("Asus TUF X570-Plus AM4 Motherboard", p)), AL("Asus Prime X570-P AM4 ATX Motherboard", 95) ],
+    "X570 AM4 motherboard": [...[190, 195, 200, 205, 210].map(p => AL("Asus TUF X570-Plus AM4 Motherboard", p)), AL("Asus Prime X570-P AM4 ATX Motherboard", 95), AL("MSI X570-A Pro AM4 Motherboard", 68)],
     "B450 AM4 motherboard": [...[100, 104, 108, 112, 116].map(p => AL("MSI B450 Tomahawk Max AM4 Motherboard", p)), AL("MSI B450 Tomahawk Max II AM4 Motherboard", 55)],
     "X470 AM4 motherboard": [...[150, 155, 160, 165, 170].map(p => AL("MSI X470 Gaming Plus AM4 Motherboard", p)), AL("Asus Prime X470-Pro AM4 Motherboard", 100)],
     "B760 LGA1700 motherboard": [...[120, 125, 130, 135, 140].map(p => AL("MSI PRO B760-P WIFI LGA1700 Motherboard", p)), AL("MSI PRO B760M-E LGA1700 Motherboard", 45)]
   });
   const prices = (await findGreatDeals(dir)).filter(d => d.sectionId === "mobo").map(d => d.price).sort((a, b) => a - b);
-  assert.deepEqual(prices, [55, 69.99], "$85 B550, $95 X570 and $100 X470 are over $70; the $45 B760 is Intel");
+  assert.deepEqual(prices, [55, 69.99], "$68 X570 is over $65; $85 B550, $95 X570 and $100 X470 are over $70; the $45 B760 is Intel");
   assert.equal(isIntelBoard("ASRock B450M Pro4 AM4", "B450 AM4 motherboard"), false);
   assert.equal(isIntelBoard("Intel B460 board AM4 listing", "B450 AM4 motherboard"), true);
   assert.equal(isIntelBoard("HUANANZHI X99 F8D", "X99 LGA 2011-3 motherboard"), true);
@@ -1185,4 +1189,19 @@ test("CPUs: APUs that say 'Radeon Graphics' are still just a CPU; CPU + graphics
   });
   const got = (await findGreatDeals(dir)).filter(d => d.family === "cpu").map(d => d.price);
   assert.deepEqual(got, [60]);
+});
+
+test("GPU matching: old GeForce / Radeon HD cards never priced as RX cards", async () => {
+  const { evaluateListing } = await import("../api/_lib/matching.js");
+  const ok = (t, q) => evaluateListing({ title: t, query: q, category: "GPU" }).ok;
+  for (const [t, q] of [["NVIDIA GeForce 6600 GT 128MB AGP", "RX 6600"], ["GeForce 6600 256MB PCIe", "RX 6600"], ["nVidia GeForce 6800 Ultra", "RX 6800"], ["GeForce 7600 GT", "RX 7600"], ["Radeon HD 7600", "RX 7600"], ["6600 GT 256MB", "RX 6600"]]) assert.equal(ok(t, q), false, t);
+  for (const [t, q] of [["AMD Radeon RX 6600 8GB", "RX 6600"], ["XFX 6600 8GB Swft", "RX 6600"], ["Sapphire Pulse RX 7600 8GB GDDR6", "RX 7600"], ["PowerColor Hellhound RX 6800 16GB", "RX 6800"]]) assert.equal(ok(t, q), true, t);
+});
+
+test("motherboards: X570 only at $65 or less", async () => {
+  const { findGreatDeals } = await import("./deal-alerts.mjs");
+  const dir = await alertDir("fs-x570-", {
+    "X570 AM4 motherboard": [...[115, 120, 125, 130, 135].map(p => AL("ASRock X570 Phantom Gaming 4 AM4 Motherboard", p)), AL("Gigabyte X570 UD AM4 Motherboard", 64), AL("MSI X570-A Pro AM4 Motherboard", 67)]
+  });
+  assert.deepEqual((await findGreatDeals(dir)).filter(d => d.sectionId === "mobo").map(d => d.price), [64], "$67 X570 is over $65 (other AM4 boards: under $70)");
 });

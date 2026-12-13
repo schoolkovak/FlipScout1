@@ -97,6 +97,8 @@ export const isIntelBoard = (title, model = "") => !/\bAM4\b/.test(model) || INT
 // AM4 boards (any chipset) only under $70 shipped.
 export const MOBO_MAX = 70;
 export const B550_MAX = MOBO_MAX;
+// X570 boards: $65 or less (Natalie, Dec 13 2026).
+export const X570_MAX = 65;
 // No RX 5500 XT alerts.
 const SKIP_GPU = /\b(?:rx ?)?5500 ?xt\b/;
 // No single-fan GPUs (Natalie, Dec 2026), when the title shows it: "single
@@ -328,9 +330,11 @@ const money = n => "$" + Number(n).toFixed(2).replace(/\.00$/, "");
 // limits); Intel boards (incl. X99) and Xeon combos with boards never alert.
 // CPUs: AM4 Ryzen under $100 only (amdCpus), so Intel and Xeon CPUs don't alert.
 const ALERT_SECTIONS = ["psunew", "psu", "mobo", "gpu", "whitecases"];
-// No ECC RAM alerts at all (Natalie, Dec 12 2026: ECC lots and the 16GB
-// ECC target kept sending server RAM under 3000MHz). The site still lists it.
-const XEON_ALERT_SECTIONS = [];
+// ECC / server RAM: lots of 4+ sticks, and only really good deals: 45%+
+// under resale and $20+ profit after fees (Natalie, Dec 13 2026: "only give
+// ECC if it's a really good deal"). The 16GB ECC price target stays off.
+export const ECC_MIN_PCT = 45, ECC_MIN_PROFIT = 20;
+const XEON_ALERT_SECTIONS = ["eccram"];
 
 export async function findGreatDeals(dataDir, { read: readOverride } = {}) {
   const read = readOverride || (async path => { try { return JSON.parse(readFileSync(join(dataDir, path), "utf8")); } catch { return null; } });
@@ -366,7 +370,7 @@ export async function findGreatDeals(dataDir, { read: readOverride } = {}) {
       // the site (flagged), never pushed as an alert.
       if (x.marketplace === "aliexpress") continue;
       if (isJunk(x.title, family)) continue;
-      if (id === "mobo" && (isIntelBoard(x.title, x.model) || !(x.totalPrice < MOBO_MAX))) continue;
+      if (id === "mobo" && (isIntelBoard(x.title, x.model) || !(x.totalPrice < MOBO_MAX) || (/\bX570\b/i.test(x.model + " " + x.title) && x.totalPrice > X570_MAX))) continue;
       if (id === "gpu" && (SKIP_GPU.test(normalizeListingText(x.title + " " + x.model)))) continue;
       if (family === "gpu" && singleFanGpu(x.title)) continue;
       if (family === "psu" && is650(x.title, x.watts) && !(x.totalPrice < PSU650_MAX)) continue;
@@ -384,7 +388,9 @@ export async function findGreatDeals(dataDir, { read: readOverride } = {}) {
       if (!enoughProfit(itemProfit, price)) continue;
       const profit = Math.round(itemProfit * units * 100) / 100;
       const great = (x.underPct >= GREAT_PCT && itemProfit >= GREAT_PROFIT) || (id in XEON_SECTIONS && x.underPct >= XEON_GREAT_PCT && itemProfit >= XEON_GREAT_PROFIT[id]);
-      deals.push({ key: x.url, sectionId: id, family, score: Math.round((valueScore(x.underPct, itemProfit) + (x.perfBonus || 0)) * 10) / 10, great, itemProfit, marketKind: x.marketKind || (id === "whitecases" ? "similar" : "used"), section: s.title, title: x.title, price: x.totalPrice, market: x.market, underPct: x.underPct, profit, url: x.url, model: id === "whitecases" ? "White ARGB case" : x.model || x.tag || null, perUnit: x.perUnit || null, count: x.count || null, image: x.image || null, note: x.note || null, unitLabel: x.unitLabel || null, unitNoun: x.unitNoun || null, freshness: x.freshness || null });
+      const deal = ({ key: x.url, sectionId: id, family, score: Math.round((valueScore(x.underPct, itemProfit) + (x.perfBonus || 0)) * 10) / 10, great, itemProfit, marketKind: x.marketKind || (id === "whitecases" ? "similar" : "used"), section: s.title, title: x.title, price: x.totalPrice, market: x.market, underPct: x.underPct, profit, url: x.url, model: id === "whitecases" ? "White ARGB case" : x.model || x.tag || null, perUnit: x.perUnit || null, count: x.count || null, image: x.image || null, note: x.note || null, unitLabel: x.unitLabel || null, unitNoun: x.unitNoun || null, freshness: x.freshness || null });
+      if (id === "eccram" && !(x.underPct >= ECC_MIN_PCT && (deal.profit ?? itemProfit) >= ECC_MIN_PROFIT)) continue;
+      deals.push(deal);
     }
   }
   deals.push(...await targetDeals(read), ...await ssdDeals(read), ...await ramLots(read));
