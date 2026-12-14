@@ -1,7 +1,6 @@
 ---
 name: flipscout-regression
 description: Before merging any FlipScout change, find what it can break, run the right tests, add targeted tests, and check the owner's deal rules still hold across categories.
-disable-model-invocation: true
 ---
 1. `git diff origin/main...HEAD --stat` and read the diff. List affected modules and the behaviors they own (docs/ARCHITECTURE.md code map).
 2. Shared code fans out: `api/_lib/matching.js` and `shared/*` affect the site, the builder and alerts; `scripts/deal-alerts.mjs` affects every alert family. Grep every caller of a changed export.

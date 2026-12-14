@@ -1,7 +1,6 @@
 ---
 name: flipscout-health
 description: Read-only check of whether FlipScout is actually operational (scanner chain, data freshness, eBay, alerts, deploy). Returns HEALTHY / DEGRADED / OFFLINE / UNVERIFIED.
-disable-model-invocation: true
 ---
 Read-only. Never report HEALTHY because the website loads. Network: run in the "FlipScout1" cloud environment (allows the site, raw GitHub, ntfy.sh).
 

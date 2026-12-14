@@ -1,7 +1,6 @@
 ---
 name: flipscout-live-test
 description: Test real production listing behavior against live eBay results through the deployed API; report raw counts, matches, qualifying deals and rejection reasons.
-disable-model-invocation: true
 ---
 Real data only. Never present fixture data as live results. Budget: about 1 eBay call per watch type; never more than 20 calls without the owner's OK.
 

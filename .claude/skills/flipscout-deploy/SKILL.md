@@ -1,7 +1,6 @@
 ---
 name: flipscout-deploy
 description: Get a FlipScout change into production and prove it arrived — branch, tests, PR, CI, merge, Vercel SHA, runtime and data checks.
-disable-model-invocation: true
 ---
 Follow CLAUDE.md git rules (session branch → PR into main → CI green → merge). Never force-push main. Merge only when the owner's instructions allow it.
 
