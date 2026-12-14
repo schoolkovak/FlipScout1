@@ -276,8 +276,9 @@ export function ddr4Speeds(title) {
   for (const m of t.matchAll(/\bpc4 ?(\d{4,5})[a-z]{0,2}\b/g)) { const n = Number(m[1]); out.push(n >= 10000 ? Math.round(n / 8) : n); }
   for (const m of t.matchAll(/\b(\d{4}) ?(?:mhz|mt(?:\/?s)?)\b/g)) out.push(Number(m[1]));
   for (const m of t.matchAll(/\bddr4 ?(\d{4})\b/g)) out.push(Number(m[1]));
-  // Bare standard speeds: "Vengeance 8GB DDR4 RAM 3200".
-  for (const m of t.matchAll(/\b(2133|2400|2666|2667|2933|3000|3200|3333|3466|3600|3733|3800|4000|4133|4266|4400)\b/g)) out.push(Number(m[1]));
+  // Bare standard speeds: "Vengeance 8GB DDR4 RAM 3200", also with a JEDEC
+  // timing letter ("2400T", "2133P", "3200AA"). Not other letters ("2400G" is a CPU).
+  for (const m of t.matchAll(/\b(2133|2400|2666|2667|2933|3000|3200|3333|3466|3600|3733|3800|4000|4133|4266|4400)(?:aa|[prtuvwy])?\b/g)) out.push(Number(m[1]));
   return [...new Set(out.filter(n => n >= 1600 && n <= 5000))];
 }
 export const fastEnoughRam = title => ddr4Speeds(title).every(n => n >= BULK_RAM_MIN_MHZ);

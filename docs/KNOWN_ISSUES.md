@@ -2,6 +2,12 @@
 
 Each entry: symptom → root cause → fix → how it was verified. Newest first. Add an entry for every regression or production failure. Mark open items **OPEN**.
 
+## Slow bulk RAM alerted as "speed not listed" (Dec 14, 2026, fixed)
+- Symptom (live diagnostic scan): "LOT OF 21 SAMSUNG 8GB PC4 DDR4 2400T 2133p DESKTOP Memory" ($600, $57/2 sticks) qualified as a bulk RAM deal although the owner's rule is 3000MHz+.
+- Root cause: `ddr4Speeds()` only read bare speeds followed by a word boundary, so JEDEC timing letters (`2400T`, `2133P`, `3200AA`) hid the speed and the lot counted as "no speed stated".
+- Fix: bare speeds may end in a JEDEC letter (`aa`, `p r t u v w y`), not other letters (`2400G` is a CPU). Regression asserts in the bulk RAM test.
+- Verified: test failed before the fix, passes after; the same live scan no longer qualifies that lot.
+
 ## Silent alert failures found in the Dec 14, 2026 audit (fixed, tests in `search-pipeline.test.mjs`)
 - `sendAlerts()` with no ntfy topic returned a fake `{ ok: true }` and recorded alerts as sent. Now: nothing sent, `error: "no ntfy topic"`.
 - eBay live-check outage (`/api/deals/search?check=` → `checked: 0` + `error`) looked like "nothing is live": every eBay candidate was dropped silently. Now the check throws, eBay deals are **deferred** (not marked sent, retried next pass) and counted (`verifyFailures`, `alertsDeferred`).
