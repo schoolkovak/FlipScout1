@@ -1,7 +1,31 @@
 {
+  "enabledMcpjsonServers": [
+    "vercel"
+  ],
   "enabledPlugins": {
     "context7@anthropic-plugin-directory": true,
     "playwright@anthropic-plugin-directory": true,
-    "superpowers@anthropic-plugin-directory": true
+    "superpowers@anthropic-plugin-directory": true,
+    "typescript-lsp@claude-plugins-official": true,
+    "pr-review-toolkit@claude-plugins-official": true,
+    "claude-md-management@claude-plugins-official": true,
+    "design@synced": false,
+    "ponytail@ponytail": true
+  },
+  "extraKnownMarketplaces": {
+    "claude-plugins-official": {
+      "source": {
+        "source": "github",
+        "repo": "anthropics/claude-plugins-official"
+      }
+    }
+  },
+  "pluginConfigs": {
+    "ponytail@ponytail": {
+      "options": {
+        "ledger": false,
+        "sendNames": false
+      }
+    }
   }
 }

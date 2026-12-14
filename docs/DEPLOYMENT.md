@@ -23,7 +23,10 @@
 - **Bad production deploy**: in Vercel, Promote/Instant Rollback the previous deployment, then revert the PR on GitHub. Owner's word "tomato" = revert `main` to branch `tomato` (56d201c) through a PR.
 
 ## Development environment (Claude Code cloud)
-- Cloud environment "FlipScout1" (personal): allows `mcp.context7.com`, `mcp.vercel.com` and `flip-scout-ebon.vercel.app` plus package registries and MCP servers. Use it for FlipScout sessions.
-- Its setup script runs on every fresh container: `npm ci`, then reinstalls the project plugins (`claude plugin install <p>@anthropic-plugin-directory --scope project` for superpowers, context7, playwright). The plugin cache is wiped on container reset; `.claude/settings.json` (committed) records which plugins the project wants.
-- Check in a session: `claude plugin list` (enabled), `claude mcp list` (servers). Plugins installed mid-session load at the next session start.
-- Keys for plugins (e.g. Context7 API key for `mcp.context7.com`) are saved as network secrets on the environment, never in the repo.
+- Cloud environment "FlipScout1" (personal). Allowed hosts: `mcp.context7.com`, `mcp.vercel.com`, `flip-scout-ebon.vercel.app`, `ntfy.sh` (alert delivery checks), plus package registries and MCP servers. Network secret: Context7 API key for `mcp.context7.com` (proxy-injected; never in the repo).
+- Setup script (runs as root on every fresh container): `if [ -f FlipScout1/scripts/claude-setup.sh ]; then bash FlipScout1/scripts/claude-setup.sh; fi`. `scripts/claude-setup.sh` is idempotent (~15 s cold, ~1 s warm), never fails the session start, and prints `[flipscout-setup] ok` or the step that failed. It installs `npm ci`, `typescript-language-server` + `typescript` (global), the marketplaces and the project plugins.
+- Plugins (project scope, `.claude/settings.json`): superpowers, context7, playwright (anthropic-plugin-directory); typescript-lsp, pr-review-toolkit, claude-md-management (claude-plugins-official); ponytail (DietrichGebert/ponytail, pinned to reviewed commit 5cc6136; update by reviewing the new commit and changing the pin in `.claude/settings.json` and the setup script). `design@synced` is disabled for this project.
+- Not installed on purpose: Vercel plugin (~6k always-on tokens; use Vercel MCP), security-guidance (hooks on every prompt + an extra LLM review each turn; use built-in `/security-review`), code-review / code-simplifier (built-in `/code-review`, `/simplify`), Obsidian skills (no vault reachable; GitHub docs are the source of truth).
+- MCP: `.mcp.json` declares Vercel MCP (`https://mcp.vercel.com`, OAuth, approved via `enabledMcpjsonServers`). Sign in once per machine with `/mcp` → vercel → Authenticate.
+- Project skills: `.claude/skills/flipscout-*` (manual, listed in `CLAUDE.md`).
+- Check: `claude plugin list`, `claude mcp list`; in a session the skills appear as `/flipscout-health` etc. Plugins installed mid-session load at the next session start.

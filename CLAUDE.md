@@ -41,6 +41,8 @@ Read only the docs that matter for the task:
 - CI (`.github/workflows/ci.yml`) also runs `node --check` on every API/script file; add new server files there.
 
 ## Plugins and skills
-This file and the owner's instructions override any plugin or skill. Project plugins (`.claude/settings.json`): superpowers, context7, playwright.
-- Superpowers: use `systematic-debugging`, `test-driven-development`, `verification-before-completion` and `receiving-code-review` when they fit. Do not auto-run `brainstorming`, `writing-plans`, `executing-plans`, `subagent-driven-development`, `using-git-worktrees` or `finishing-a-development-branch` unless the owner asks; never create `docs/superpowers/`; this repo's PR flow replaces theirs.
-- Context7: library docs lookup only when needed. Playwright: browser checks of the live site or a local build.
+This file and the owner's instructions override any plugin or skill. Project plugins (`.claude/settings.json`; setup in `docs/DEPLOYMENT.md`): superpowers, context7, playwright, typescript-lsp, pr-review-toolkit, claude-md-management, ponytail. Design plugin is off for this project.
+- Superpowers: use `systematic-debugging`, `test-driven-development`, `verification-before-completion`, `receiving-code-review`. Don't auto-run `brainstorming`, `writing-plans`, `executing-plans`, `subagent-driven-development`, `using-git-worktrees`, `finishing-a-development-branch` unless asked; never create `docs/superpowers/`; this repo's PR flow replaces theirs.
+- Ponytail (simplest change) never overrides tests, error handling, monitoring, security, scheduling reliability, docs or production verification. Use `/ponytail lite` or `off` for reliability investigations.
+- pr-review-toolkit agents (e.g. `silent-failure-hunter`) only for risky changes (scheduler, providers, alerts). Context7 only for current library docs. Playwright for live-site checks. LSP for definitions/references.
+- Project skills (manual): `/flipscout-health`, `/flipscout-incident`, `/flipscout-alert-audit`, `/flipscout-live-test`, `/flipscout-regression`, `/flipscout-deploy`, `/flipscout-memory`, `/flipscout-api-budget`, `/flipscout-token-audit`.
