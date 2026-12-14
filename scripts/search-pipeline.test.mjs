@@ -1104,6 +1104,11 @@ test("bulk RAM: 4+ desktop DDR4 sticks, not under 3000MHz, under $59 per 16GB; 2
   assert.equal(fastEnoughRam("8x8GB DDR4 3600 MT/s"), true);
   assert.equal(fastEnoughRam("Lot of 8 Mixed 8GB DDR4 2666 3200"), false, "mixed speeds");
   assert.equal(fastEnoughRam("Lot of 4 8GB DDR4 desktop"), true, "no speed stated: could be 3000MHz+, still alerts");
+  // Live eBay title, Dec 14 2026: JEDEC letter suffixes (2400T, 2133P) were read as "no speed".
+  assert.deepEqual(ddr4Speeds("LOT OF 21 SAMSUNG 8GB PC4 DDR4 2400T 2133p DESKTOP Memory"), [2400, 2133]);
+  assert.equal(fastEnoughRam("LOT OF 21 SAMSUNG 8GB PC4 DDR4 2400T 2133p DESKTOP Memory"), false);
+  assert.equal(fastEnoughRam("Lot of 4 8GB DDR4 3200AA desktop"), true);
+  assert.deepEqual(ddr4Speeds("Ryzen 5 2400G with 4x8GB DDR4"), [], "a CPU model is not a RAM speed");
 });
 
 test("ntfy: 'Listed 12/6 7:44pm (N min ago)' from eBay's listing date; plain-ASCII titles", async () => {
