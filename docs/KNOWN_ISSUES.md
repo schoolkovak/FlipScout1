@@ -2,6 +2,11 @@
 
 Each entry: symptom → root cause → fix → how it was verified. Newest first. Add an entry for every regression or production failure. Mark open items **OPEN**.
 
+## Production verification status (Dec 14, 2026, 06:18 UTC) — **partly OPEN**
+- Verified: run 49218706466 finished 06:07:56 and scheduled run 49221782922 started 06:08:24 (restart #1, by schedule). Its watcher saw 374 listings / 200 new, saved to `data` (updatedAt 06:08). New-rule tier alerts reached ntfy (06:08 three DDR4 lots "Tier 1", 06:14 "Tier 2: Ryzen 7 2700X $99"). Diagnostic ntfy post accepted 05:48 (phone receipt not confirmed). Vercel production = `5e988f2`. `/api/analytics?health=1` = healthy.
+- Not yet verified: restarts #2 and #3 (49221782922's `next` job should dispatch a run on main ~06:55; that is the first run on #57 code with `job`/`sha`/`watchCalls` in `state.json`), and the watchdog's own `*/10` cron (only a manual run 49222140233 so far). Check with `/flipscout-health`.
+- Live scan (Dec 14, 15 watch types via production API): 1,457 raw, 883 matched, 1 qualifying after the fix below (9x8GB DDR4 lot $240, speed not listed).
+
 ## Slow bulk RAM alerted as "speed not listed" (Dec 14, 2026, fixed)
 - Symptom (live diagnostic scan): "LOT OF 21 SAMSUNG 8GB PC4 DDR4 2400T 2133p DESKTOP Memory" ($600, $57/2 sticks) qualified as a bulk RAM deal although the owner's rule is 3000MHz+.
 - Root cause: `ddr4Speeds()` only read bare speeds followed by a word boundary, so JEDEC timing letters (`2400T`, `2133P`, `3200AA`) hid the speed and the lot counted as "no speed stated".

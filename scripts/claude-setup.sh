@@ -9,7 +9,7 @@ note() { echo "[flipscout-setup] $*"; }
 # App dependencies.
 [ -d node_modules ] || npm ci --no-audit --no-fund >/dev/null 2>&1 || { note "npm ci failed"; fail=1; }
 
-# Language server for the typescript-lsp plugin (JS/JSX code intelligence).
+# Language server, used directly over stdio (the typescript-lsp plugin is off: no LSP tool in cloud sessions).
 command -v typescript-language-server >/dev/null ||
   npm i -g typescript-language-server@4 typescript@5 >/dev/null 2>&1 || { note "typescript-language-server not installed"; fail=1; }
 
@@ -20,7 +20,7 @@ if command -v claude >/dev/null; then
   echo "$have" | grep -q "ponytail" || claude plugin marketplace add "DietrichGebert/ponytail#5cc61361772831d090f2f4c37129580d3be692ff" >/dev/null 2>&1 || { note "marketplace ponytail failed"; fail=1; }
   installed=$(claude plugin list 2>/dev/null)
   for p in superpowers@anthropic-plugin-directory context7@anthropic-plugin-directory playwright@anthropic-plugin-directory \
-           typescript-lsp@claude-plugins-official pr-review-toolkit@claude-plugins-official claude-md-management@claude-plugins-official \
+           claude-md-management@claude-plugins-official \
            ponytail@ponytail; do
     echo "$installed" | grep -q "> $p" && continue
     claude plugin install "$p" --scope project >/dev/null 2>&1 || { note "plugin $p not installed"; fail=1; }

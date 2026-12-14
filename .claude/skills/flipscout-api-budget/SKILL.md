@@ -1,6 +1,7 @@
 ---
 name: flipscout-api-budget
 description: Measure and investigate FlipScout's marketplace API use (eBay calls, live checks, paid Serper credits, retries, cooldowns) and find waste without losing coverage.
+disable-model-invocation: true
 ---
 Never buy credits or change paid plans.
 

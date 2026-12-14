@@ -1,6 +1,7 @@
 ---
 name: flipscout-incident
 description: Handle a FlipScout production incident (missing listings or alerts, broken pages, API failures, regressions) from symptom to verified fix.
+disable-model-invocation: true
 ---
 Use superpowers:systematic-debugging for steps 1–5 and superpowers:verification-before-completion before step 12. No speculative patches.
 

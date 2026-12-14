@@ -1,6 +1,7 @@
 ---
 name: flipscout-alert-audit
 description: Trace why a phone alert was missing or wrong — follow listings from discovery through matching, rules, tiers, limits, verification and ntfy delivery.
+disable-model-invocation: true
 ---
 Never weaken the owner's rules (docs/DEAL_RULES.md) to produce alerts. Goal: find the stage where an eligible listing is lost.
 

@@ -49,8 +49,8 @@ Read only the docs that matter for the task:
 - CI (`.github/workflows/ci.yml`) also runs `node --check` on every API/script file; add new server files there.
 
 ## Plugins and skills
-This file and the owner's instructions override any plugin or skill. Project plugins (`.claude/settings.json`; setup in `docs/DEPLOYMENT.md`): superpowers, context7, playwright, typescript-lsp, pr-review-toolkit, claude-md-management, ponytail. Design plugin is off for this project.
+This file and the owner's instructions override any plugin or skill. Project plugins (`.claude/settings.json`; setup in `docs/DEPLOYMENT.md`): superpowers, context7, playwright, claude-md-management, ponytail (lite). Off for this project: design, pr-review-toolkit, typescript-lsp.
 - Superpowers: use `systematic-debugging`, `test-driven-development`, `verification-before-completion`, `receiving-code-review`. Don't auto-run `brainstorming`, `writing-plans`, `executing-plans`, `subagent-driven-development`, `using-git-worktrees`, `finishing-a-development-branch` unless asked; never create `docs/superpowers/`; this repo's PR flow replaces theirs.
-- Ponytail (simplest change) never overrides tests, error handling, monitoring, security, scheduling reliability, docs or production verification. Use `/ponytail lite` or `off` for reliability investigations.
-- pr-review-toolkit agents (e.g. `silent-failure-hunter`) only for risky changes (scheduler, providers, alerts). Context7 only for current library docs. Playwright for live-site checks. LSP for definitions/references.
-- Project skills (`/name` or auto when relevant): `/flipscout-health`, `/flipscout-incident`, `/flipscout-alert-audit`, `/flipscout-live-test`, `/flipscout-regression`, `/flipscout-deploy`, `/flipscout-memory`, `/flipscout-api-budget`, `/flipscout-token-audit`.
+- Ponytail (simplest change) never overrides tests, error handling, monitoring, security, scheduling reliability, docs or production verification. Default is lite; use `/ponytail off` for reliability investigations.
+- Context7 only for current library docs. Playwright only for live-site checks. Definitions/references: `node scripts/lsp.mjs def|refs <file> <symbol>` or targeted grep.
+- Project skills (manual only, run as `/name`): `/flipscout-health`, `/flipscout-incident`, `/flipscout-alert-audit`, `/flipscout-live-test`, `/flipscout-regression`, `/flipscout-deploy`, `/flipscout-memory`, `/flipscout-api-budget`, `/flipscout-token-audit`.

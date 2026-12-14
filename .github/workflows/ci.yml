@@ -23,6 +23,7 @@ jobs:
 
       - name: Check server/API syntax
         run: |
+          node --check scripts/lsp.mjs
           node --check api/_lib/market.js
           node --check api/_lib/matching.js
           node --check api/deals/search.js
