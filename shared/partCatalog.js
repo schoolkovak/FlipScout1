@@ -63,7 +63,8 @@ export const PART_GROUPS = [
       { id: "rx6000", label: "RX 6000 Series", brand: "amd", items: [
         gpu("RX 6950 XT", 1099, 16, 335), gpu("RX 6900 XT", 999, 16, 300), gpu("RX 6800 XT", 649, 16, 300),
         gpu("RX 6800", 579, 16, 250), gpu("RX 6750 XT", 549, 12, 250), gpu("RX 6700 XT", 479, 12, 230),
-        gpu("RX 6650 XT", 399, 8, 180), gpu("RX 6600", 329, 8, 132)
+        gpu("RX 6650 XT", 399, 8, 180), gpu("RX 6600 XT", 379, 8, 160), gpu("RX 6600", 329, 8, 132),
+        gpu("RX 6500 XT", 199, 4, 107)
       ] },
       { id: "rx5000", label: "RX 5000 / 500", brand: "amd", items: [
         gpu("RX 5700 XT", 399, 8, 225), gpu("RX 5700", 349, 8, 180), gpu("RX 5600 XT", 279, 6, 150),
@@ -71,7 +72,7 @@ export const PART_GROUPS = [
       ] },
       { id: "arc", label: "Intel Arc", brand: "intel", items: [
         gpu("Arc B580", 249, 12, 190, { query: "Intel Arc B580" }), gpu("Arc B570", 219, 10, 150, { query: "Intel Arc B570" }),
-        gpu("Arc A770 16GB", 349, 16, 225, { query: "Intel Arc A770 16GB" }), gpu("Arc A750", 289, 8, 225, { query: "Intel Arc A750" })
+        gpu("Arc A770 16GB", 349, 16, 225, { query: "Intel Arc A770 16GB" }), gpu("Arc A750", 289, 8, 225, { query: "Intel Arc A750" }), gpu("Arc A580", 179, 8, 185, { query: "Intel Arc A580" })
       ] }
     ]
   },
@@ -100,7 +101,8 @@ export const PART_GROUPS = [
         cpu("Ryzen 5 5600GT", 140, 6, 12, 4.6, 65), cpu("Ryzen 5 5500", 159, 6, 12, 4.2, 65),
         cpu("Ryzen 7 5700", 199, 8, 16, 4.6, 65), cpu("Ryzen 5 5600XT", 194, 6, 12, 4.7, 65),
         cpu("Ryzen 7 5800XT", 249, 8, 16, 4.8, 105), cpu("Ryzen 9 5900XT", 349, 16, 32, 4.8, 105),
-        cpu("Ryzen 5 5600X3D", 229, 6, 12, 4.4, 105), cpu("Ryzen 5 4500", 129, 6, 12, 4.1, 65), cpu("Ryzen 5 4600G", 154, 6, 12, 4.2, 65)
+        cpu("Ryzen 5 5600X3D", 229, 6, 12, 4.4, 105), cpu("Ryzen 5 4500", 129, 6, 12, 4.1, 65), cpu("Ryzen 5 4600G", 154, 6, 12, 4.2, 65),
+        cpu("Ryzen 5 5500GT", 125, 6, 12, 4.4, 65)
       ] },
       { id: "ryzen3000", label: "AM4 · Ryzen 3000", brand: "amd", items: [
         cpu("Ryzen 9 3950X", 749, 16, 32, 4.7, 105), cpu("Ryzen 9 3900X", 499, 12, 24, 4.6, 105),
@@ -112,7 +114,8 @@ export const PART_GROUPS = [
       { id: "ryzen2000", label: "AM4 · Ryzen 2000 / 1000", brand: "amd", items: [
         cpu("Ryzen 7 2700X", 329, 8, 16, 4.3, 105), cpu("Ryzen 7 2700", 299, 8, 16, 4.1, 65),
         cpu("Ryzen 5 2600X", 229, 6, 12, 4.2, 95), cpu("Ryzen 5 2600", 199, 6, 12, 3.9, 65),
-        cpu("Ryzen 7 1700", 329, 8, 16, 3.7, 65), cpu("Ryzen 5 1600", 219, 6, 12, 3.6, 65)
+        cpu("Ryzen 7 1700", 329, 8, 16, 3.7, 65), cpu("Ryzen 5 1600", 219, 6, 12, 3.6, 65),
+        cpu("Ryzen 7 1800X", 499, 8, 16, 4.0, 95), cpu("Ryzen 7 1700X", 399, 8, 16, 3.8, 95), cpu("Ryzen 5 2400G", 169, 4, 8, 3.9, 65)
       ] },
       { id: "coreultra", label: "Core Ultra 200S", brand: "intel", items: [
         cpu("Core Ultra 9 285K", 589, 24, 24, 5.7, 125), cpu("Core Ultra 7 265K", 394, 20, 20, 5.5, 125),

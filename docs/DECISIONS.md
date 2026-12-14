@@ -14,9 +14,11 @@ Why things are the way they are. Read before reversing one; record new ones here
 | 8 | Resale value = 35th percentile of clean used eBay asking prices (5+ listings), profit after 13% eBay fee and outbound shipping | Asking prices run above sold prices; the owner wants realistic profit, not paper margins |
 | 9 | Alerts limited per family per batch and per day; ❗ great deals and price targets bypass daily limits | Variety (SSDs once flooded the feed) without missing exceptional deals |
 | 10 | Quiet hours 3–8am Eastern | Owner's sleep; deals queue for the 8am batch |
-| 11 | Real-time watcher polls newest eBay listings every 3 min (~1,700 calls/day) | Good deals sell within minutes; stays well under eBay's 5,000/day |
+| 11 | Real-time watcher polls newest eBay listings every 3 min (~2,000 calls/day, capped at 2,600) | Good deals sell within minutes; stays well under eBay's 5,000/day |
 | 12 | ntfy.sh for alerts (topic overridable via secret `NTFY_TOPIC`) | Free, no account, works on the owner's phone |
 | 13 | No AM5, no Intel CPUs/boards in flips; GPU alerts have no MSRP cap | Owner's flipping strategy (AM4 builds); GPUs resell on used market, not MSRP |
 | 14 | Restore point branch `tomato` (56d201c) | Owner's one-word rollback |
 | 15 | Project Claude plugins kept minimal: superpowers, context7, playwright at project scope; the Vercel plugin was dropped | Vercel plugin added ~6,000 always-on context tokens; Vercel's MCP server (OAuth) covers deploy inspection without that cost |
 | 16 | Project knowledge lives in `CLAUDE.md` (short) + `docs/*.md` (read on demand) | Survives container resets and new sessions without loading everything every time |
+| 17 | Five alert tiers drive ntfy priority and order (PR #53 rules, Dec 13 2026) | Owner wants to see at a glance how good a deal is and only be woken for the best |
+| 18 | Rules from parallel sessions are merged by hand onto main, never by blind merge; `DEAL_RULES.md` is updated in the same PR | Two sessions changed the same guard and rules; docs had drifted from intent |

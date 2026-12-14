@@ -46,7 +46,7 @@ Vercel (main branch auto-deploys)
 - **Browse / model page:** UI → `/api/parts/*` or `/api/deals/search` → saved model JSON; the cheapest eBay rows are live-checked (`verify.js`) before display.
 - **Flipper Deals:** `/api/flipper?section=<id>` → saved data only → per-section rules (`DEAL_RULES.md`). Each section fails on its own.
 - **Alerts:** after each refresh and each watcher cycle, `findGreatDeals()` + Xeon sections → rules → live eBay check → limits → ntfy. History in `state.json` prevents repeats.
-- **Watcher:** every ~3 min `/api/deals/search?watch=<type>` (newest-first eBay); new matches are saved and alerted at once.
+- **Watcher:** every ~3 min (15 min in quiet hours) `/api/deals/search?watch=<type>` (newest-first eBay; 3 core + 4 rotating searches, see `DEAL_RULES.md`); new matches are saved and alerted at once.
 
 ## External services
 eBay Browse API (free, ~5,000 calls/day limit), Best Buy API (optional), Serper (paid, Google Shopping), ntfy.sh (alerts), GitHub (Actions + `data` branch), Vercel (hosting). Keys: see `.env.example` and `DEPLOYMENT.md`.
