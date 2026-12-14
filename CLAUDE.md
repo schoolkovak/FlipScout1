@@ -36,6 +36,14 @@ Read only the docs that matter for the task:
 - Production verification after every merge that changes behavior (`docs/TESTING.md` § Production). Report results honestly; "should work" is not verified.
 - "tomato" from the owner = restore `main` to branch `tomato` (56d201c) through a revert PR.
 
+## Working efficiently (never at the cost of tests, security or production verification)
+- Read only task-relevant files and doc sections; use targeted `grep`/line ranges, not repo-wide scans or whole large files. Don't reread unchanged files.
+- Invoke plugins, skills, subagents and parallel agents only when the task needs them. Context7 only for current library docs; Playwright only for browser checks.
+- Don't rerun identical tests without a code change. Keep progress updates short; no repeated explanations.
+- No unrelated audits or improvements. Make targeted edits; don't rewrite working code.
+- Repetitive checks: run the deterministic commands in `/flipscout-health` (or a script), not free-form reasoning.
+- Before context runs long, write confirmed discoveries into the right doc (`/flipscout-memory`).
+
 ## Commands
 - `npm ci` · `npm test` (smoke + regression + search pipeline, offline) · `npm run build` (Vite) · `npm run dev` (Vite + local API on :8787).
 - CI (`.github/workflows/ci.yml`) also runs `node --check` on every API/script file; add new server files there.

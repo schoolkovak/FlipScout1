@@ -30,3 +30,4 @@
 - MCP: `.mcp.json` declares Vercel MCP (`https://mcp.vercel.com`, OAuth, approved via `enabledMcpjsonServers`). Sign in once per machine with `/mcp` → vercel → Authenticate.
 - Project skills: `.claude/skills/flipscout-*` (manual, listed in `CLAUDE.md`).
 - Check: `claude plugin list`, `claude mcp list`; in a session the skills appear as `/flipscout-health` etc. Plugins installed mid-session load at the next session start.
+- Measured always-on context (Dec 14 2026, `claude plugin details` + hook output size): pr-review-toolkit ~2,035 tok (agent descriptions), superpowers ~848 tok + 3,616-char SessionStart injection, ponytail ~833 tok + 4,575-char SessionStart injection, claude-md-management ~177 tok, context7/playwright/typescript-lsp ~0 (MCP tool schemas load on demand), CLAUDE.md ~4.6 KB, project skills 0 (manual). Roughly 6k tokens per session in total.
