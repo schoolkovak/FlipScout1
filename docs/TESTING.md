@@ -18,6 +18,7 @@ Nothing is "done" until the checks below pass and the results are reported as th
 Vercel deploys `main` automatically (about 1–2 minutes).
 - Site up: `curl -s -o /dev/null -w '%{http_code}' https://flip-scout-ebon.vercel.app/` → 200.
 - API: `curl -s 'https://flip-scout-ebon.vercel.app/api/flipper?section=gpu' | jq '.listings | length'` → > 0. Check the section you changed.
+- Scanner health (one call): `curl -s https://flip-scout-ebon.vercel.app/api/analytics?health=1 | jq "{status, reasons, lastScanAgeMin, lastWatchAgeMin, last24h, failures}"`.
 - Data freshness: `curl -s https://raw.githubusercontent.com/schoolkovak/FlipScout1/data/state.json | jq '.updatedAt, .runs[0].errors'` → `updatedAt` within ~1.5 h.
 - Refresh chain: `gh api 'repos/schoolkovak/FlipScout1/actions/workflows/snapshots.yml/runs?per_page=5' --jq '.workflow_runs[] | [.id,.event,.status,.conclusion,.created_at] | @tsv'` → a run started in the last ~1.5 h, recent ones `success`, nothing queued for hours.
 - Alerts: run metrics in `state.json` (`watchByType`, `alertLatencyMedianMin`, `alertsByFamily`) move between runs.

@@ -12,7 +12,9 @@
 ## Scheduled refresh ("Refresh listings", `.github/workflows/snapshots.yml`)
 - `build` job (≤ 30 min): free eBay/Best Buy refresh of stale models (every ~2.5 h each), paid store discovery within budget, Newegg/Amazon via Vercel, alerts, publish to `data`.
 - `next` job (≤ 60 min): slow lane (Amazon/AliExpress) + real-time watcher for ~45 min, publish, then dispatch the next run unless one is in progress or was queued in the last 3 h.
-- Backup cron: `23 * * * *` (unreliable on GitHub).
+- Backup cron: `23 * * * *` (unreliable on GitHub: observed every ~13 h).
+- Watchdog (`.github/workflows/watchdog.yml`, cron every 10 min, independent of the chain): if no refresh is running and none started in 80+ min, it dispatches one and sends one "scanner was stopped" ntfy notice; if it cannot dispatch, an urgent notice at most hourly. The first refresh after a 2 h+ gap sends "scanner resumed". Its own cron is also GitHub's scheduler; a fully independent pinger (e.g. a free external cron calling the GitHub dispatch API) is the next step if that proves unreliable.
+- Health: Analytics page "Scanner health" panel and `GET /api/analytics?health=1` (status from `state.json`: last saved scan, last successful eBay watch search, failures, errors).
 - Manual run: Actions → Refresh listings → Run workflow (optionally `force_free` to re-check every model now, `budget` to override credits). API: `gh api -X POST repos/schoolkovak/FlipScout1/actions/workflows/snapshots.yml/dispatches -f ref=main`.
 
 ## Recovery

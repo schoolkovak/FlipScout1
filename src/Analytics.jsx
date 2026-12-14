@@ -89,6 +89,41 @@ function Movers({data}){
   </section>;
 }
 
+// Scanner health (live from state.json via /api/analytics?health=1). Based on
+// successful eBay searches and saved scans, not on whether a workflow exists.
+const HCOLOR={healthy:"#16a34a",delayed:"#d97706",degraded:"#d97706",offline:"#dc2626",unverified:"#6b7280"};
+function Health(){
+  const [h,setH]=useState(null);
+  useEffect(()=>{const load=()=>fetch("/api/analytics?health=1",{signal:AbortSignal.timeout(15000)}).then(r=>r.json()).then(setH).catch(()=>setH({status:"unverified",reasons:["could not reach the health check"]}));load();const t=setInterval(load,120000);return()=>clearInterval(t);},[]);
+  if(!h)return null;
+  const bad=h.status!=="healthy";
+  const row=(k,v)=><tr key={k}><td>{k}</td><td>{v}</td></tr>;
+  const when=iso=>iso?fmtDate(iso)+" ("+ago(iso)+")":"—";
+  const fams=Object.keys({...(h.dealsByFamily||{}),...(h.alertsByFamily||{})}).sort();
+  return <section className="panelBox anPanel" style={bad?{border:"2px solid "+HCOLOR[h.status]}:undefined}>
+    <h3><Info size={16}/>Scanner health: <b style={{color:HCOLOR[h.status]||"inherit",textTransform:"uppercase"}}>{h.status}</b>{h.quietHours?" · quiet hours (alerts held until 8am ET)":""}</h3>
+    {bad&&<p style={{color:HCOLOR[h.status]}}>{(h.reasons||[]).join(" · ")||"Status could not be verified."}</p>}
+    {h.lastScanAt!==undefined&&<div className="anGrid">
+      <table className="anTable"><tbody>
+        {row("Last saved scan",when(h.lastScanAt))}
+        {row("Last successful eBay watch search",when(h.lastWatchOkAt))}
+        {row("Last new listing",when(h.lastNewListingAt))}
+        {row("Last alert accepted by ntfy",when(h.lastAlertAt))}
+        {row("New listings (1 h / 24 h)",(h.lastHour?.newListings??0)+" / "+(h.last24h?.newListings??0))}
+        {row("Alerts sent (24 h)",h.last24h?.alerts??0)}
+        {row("Held: quiet hours / live-check failure (24 h)",(h.last24h?.quietHeld??0)+" / "+(h.last24h?.deferred??0))}
+        {row("eBay calls (24 h): watcher / live checks",(h.last24h?.watchCalls??0)+" / "+(h.last24h?.checkCalls??0))}
+        {row("Recent failures: searches / live checks / ntfy",h.failures?`${h.failures.watch} / ${h.failures.liveCheck} / ${h.failures.ntfy}`:"—")}
+        {row("Version",h.version||"—")}
+      </tbody></table>
+      <table className="anTable"><thead><tr><th>Part type</th><th>Deals found</th><th>Alerts</th></tr></thead><tbody>
+        {fams.map(f=><tr key={f}><td>{f}</td><td>{h.dealsByFamily?.[f]||0}</td><td>{h.alertsByFamily?.[f]||0}</td></tr>)}
+      </tbody></table>
+    </div>}
+    {h.errors?.length>0&&<details><summary>Provider errors in the last 24 h ({h.errors.reduce((n,e)=>n+e.count,0)})</summary><ul>{h.errors.map(e=><li key={e.error}>{e.count}× {e.error}</li>)}</ul></details>}
+  </section>;
+}
+
 export default function Analytics(){
   const [data,setData]=useState(()=>{try{return JSON.parse(localStorage.getItem(KEY)||"null");}catch{return null;}});
   const [error,setError]=useState("");
@@ -106,6 +141,7 @@ export default function Analytics(){
   return <div className="anPage">
     <h1 className="pageTitle">Analytics</h1>
     <p className="pageSub">What FlipScout is tracking, where prices are moving and where the flip margins are.{data?.updatedAt?" Updated "+ago(data.updatedAt)+".":""}</p>
+    <Health/>
     {error&&<div className="notice"><Info size={18}/><div><p>{error}</p></div></div>}
     {!data&&!error&&<div className="emptyState">Loading…</div>}
     {data&&<>

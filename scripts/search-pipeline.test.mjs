@@ -1217,3 +1217,75 @@ test("motherboards: X570 only at $65 or less", async () => {
   });
   assert.deepEqual((await findGreatDeals(dir)).filter(d => d.sectionId === "mobo").map(d => d.price), [64], "$67 X570 is over $65 (other AM4 boards: under $70)");
 });
+
+// ---- Production incident Dec 2026: silent alert failures --------------------
+test("alert delivery: no topic, ntfy failures, live-check outage and quiet hours never count as sent", async () => {
+  const { sendAlerts } = await import("./deal-alerts.mjs");
+  const D = (n, url = "https://www.ebay.com/itm/" + (400000000000 + n)) => ({ key: url, url, family: "gpu", sectionId: "gpu", model: "RTX 5060", section: "GPUs", title: "RTX 5060 8GB " + n, price: 200 + n, market: 400, underPct: 45, itemProfit: 120, profit: 120, marketKind: "used" });
+  const noon = new Date("2026-12-14T17:00:00Z");
+  const ok = async () => ({ ok: true });
+  // 1. Missing topic: nothing sent, error reported (was a fake { ok: true }).
+  const noTopic = await sendAlerts([D(1)], { topic: "", fetchImpl: ok, now: noon });
+  assert.deepEqual(noTopic.sent, []);
+  assert.equal(noTopic.error, "no ntfy topic");
+  // 2. ntfy 503 then 200: one retry, sent once.
+  let calls = 0;
+  const flaky = async () => (++calls === 1 ? { ok: false, status: 503 } : { ok: true });
+  const retried = await sendAlerts([D(2)], { topic: "t", fetchImpl: flaky, now: noon });
+  assert.equal(retried.sent.length, 1); assert.equal(calls, 2);
+  // 3. ntfy down: not sent, counted as failed, so the next pass retries it.
+  const down = await sendAlerts([D(3)], { topic: "t", fetchImpl: async () => { throw new Error("ECONNRESET"); }, now: noon });
+  assert.deepEqual(down.sent, []); assert.equal(down.failed, 1);
+  // 4. ntfy 400 (bad request): no pointless retry.
+  calls = 0;
+  const bad = await sendAlerts([D(4)], { topic: "t", fetchImpl: async () => (calls++, { ok: false, status: 400 }), now: noon });
+  assert.equal(calls, 1); assert.equal(bad.failed, 1);
+  // 5. Live check itself fails: eBay deals deferred (not dropped as "sold"), others still go.
+  const other = { ...D(5), key: "https://www.amazon.com/dp/B000000005", url: "https://www.amazon.com/dp/B000000005" };
+  const outage = await sendAlerts([D(6), other], { topic: "t", fetchImpl: ok, now: noon, verify: async () => { throw new Error("eBay live check failed: 500"); } });
+  assert.deepEqual(outage.sent, [other.key]);
+  assert.equal(outage.deferred, 1); assert.match(outage.verifyError, /live check failed/);
+  // 6. Quiet hours (4am ET), then 8:05am ET: held, then sent (DST-aware time zone).
+  const night = await sendAlerts([D(7)], { topic: "t", fetchImpl: ok, now: new Date("2026-12-14T09:00:00Z") });
+  assert.equal(night.quiet, true); assert.deepEqual(night.sent, []);
+  const morning = await sendAlerts([D(7)], { topic: "t", alerted: night.sent, fetchImpl: ok, now: new Date("2026-12-14T13:05:00Z") });
+  assert.equal(morning.sent.length, 1);
+  const summerNight = await sendAlerts([D(8)], { topic: "t", fetchImpl: ok, now: new Date("2026-07-14T08:30:00Z") });
+  assert.equal(summerNight.quiet, true, "4:30am EDT is quiet too");
+  // 7. Price drop of 10%+ on an alerted listing alerts again.
+  const d9 = D(9);
+  const drop = await sendAlerts([{ ...d9, price: 180 }], { topic: "t", alerted: [d9.key], alertedPrices: { [d9.key]: 209 }, fetchImpl: ok, now: noon });
+  assert.equal(drop.sent.length, 1);
+});
+
+test("refresh chain guard: a stale queued run never blocks; running or fresh queued runs do", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { execFileSync } = await import("node:child_process");
+  const yml = readFileSync(new URL("../.github/workflows/snapshots.yml", import.meta.url), "utf8");
+  const filter = yml.match(/others=\$\(echo "\$runs" \| jq --argjson me \$\{\{ github\.run_id \}\} '([^']+)'\)/)?.[1];
+  assert.ok(filter, "guard filter found in snapshots.yml");
+  const ago = h => new Date(Date.now() - h * 3600e3).toISOString().replace(/\.\d+Z$/, "Z");
+  const others = runs => { try { return Number(execFileSync("jq", ["--argjson", "me", "1", filter], { input: JSON.stringify(runs) }).toString().trim()); } catch (e) { return e.code === "ENOENT" ? null : Promise.reject(e); } };
+  const r = (id, status, h) => ({ databaseId: id, status, createdAt: ago(h) });
+  const base = [r(1, "in_progress", 0.5)]; // this run
+  const n = others([...base, r(47899754186, "queued", 24 * 7)]);
+  if (n === null) return; // jq not installed locally (CI has it)
+  assert.equal(n, 0, "week-old queued run (Dec 7 incident) is ignored");
+  assert.equal(others([...base, r(2, "in_progress", 5)]), 1, "a long-running scan still blocks a duplicate");
+  assert.equal(others([...base, r(3, "queued", 0.2)]), 1, "a just-queued scan blocks a duplicate");
+  assert.equal(others([...base, r(4, "completed", 0.1), r(5, "pending", 4)]), 0, "completed and stale pending runs don't block");
+});
+
+test("scanner health: offline / delayed / degraded / healthy from saved state, never from the site loading", async () => {
+  const { scannerHealth } = await import("../api/_lib/health.js");
+  const now = new Date("2026-12-14T17:00:00Z");
+  const at = min => new Date(now - min * 60000).toISOString();
+  assert.equal(scannerHealth({}, now).status, "offline");
+  assert.equal(scannerHealth({ updatedAt: at(13 * 60), runs: [{ at: at(13 * 60), watched: 50 }] }, now).status, "offline", "Dec 13: 13 h without a scan");
+  assert.equal(scannerHealth({ updatedAt: at(120), lastWatchOkAt: at(120), runs: [] }, now).status, "delayed");
+  assert.equal(scannerHealth({ updatedAt: at(10), lastWatchOkAt: at(5), runs: [{ at: at(10), alertFailures: 2 }] }, now).status, "degraded", "ntfy failures");
+  const ok = scannerHealth({ updatedAt: at(10), lastWatchOkAt: at(5), runs: [{ at: at(10), watched: 40, watchNew: 12, watchAlerts: 1, errors: ["newegg x: HTTP 403 for https://a"] }] }, now);
+  assert.equal(ok.status, "healthy");
+  assert.equal(ok.last24h.newListings, 12); assert.equal(ok.last24h.alerts, 1);
+  assert.equal(ok.errors[0].error, "newegg x: HTTP 403");
+});

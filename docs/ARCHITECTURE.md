@@ -30,7 +30,7 @@ Vercel (main branch auto-deploys)
 | `api/_lib/snapshots.js` | reads saved data (`SNAPSHOT_BASE_URL`, default raw.githubusercontent `data` branch) |
 | `api/_lib/flipper.js`, `api/flipper/index.js` | Flipper Deals sections (`FLIPPER_SECTIONS`) |
 | `api/stores/[store].js`, `api/_lib/stores.js` | fetches one Amazon/Newegg search page from Vercel (fixed URLs, not a proxy) |
-| `api/analytics.js` | serves `analytics.json` |
+| `api/analytics.js`, `api/_lib/health.js` | serves `analytics.json`; `?health=1` = scanner health from `state.json` |
 | `scripts/build-snapshots.mjs` | the builder: refresh, store lanes, watcher, publish metrics to `state.json` |
 | `scripts/deal-alerts.mjs` | alert rules, ranking, limits, quiet hours, ntfy send |
 | `scripts/xeon-deals.mjs` | Xeon / X99 alert sections |
@@ -39,7 +39,7 @@ Vercel (main branch auto-deploys)
 
 ## Data (`data` branch, written only by the workflow)
 - `models/<slug>.json` — saved listings per model (`results`, timestamps).
-- `state.json` — per-model refresh times, credits, alert history (`alerted` IDs, `alertedPrices`, `alertLog` for daily limits), run log with metrics (`watchByType`, `alertLatencyMin`, `alertLatencyMedianMin`, `dealsByFamily`, `alertsByFamily`, errors), `updatedAt`.
+- `state.json` — per-model refresh times, credits, alert history (`alerted` IDs, `alertedPrices`, `alertLog` for daily limits), run log with metrics (`watchByType`, `alertLatencyMin`, `alertLatencyMedianMin`, `dealsByFamily`, `alertsByFamily`, `watchErrors`, `verifyFailures`, `alertFailures`, `alertsDeferred`, `alertsQuiet`, `job`, `sha`, errors), `updatedAt`, `lastWatchOkAt`, `lastNewListingAt`, `lastAlertAt`.
 - `links.json` (cached store-page matches), `combos.json` (Newegg combos), `analytics.json` (Analytics page), `vercel.json` (disables Vercel deploys of this branch).
 
 ## Request flows
