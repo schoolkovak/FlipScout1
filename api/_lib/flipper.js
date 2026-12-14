@@ -102,7 +102,8 @@ async function ddr4(read) {
 // ---- Bulk lots ------------------------------------------------------------
 // DDR4: 4+ sticks of 8GB at 3000MHz+, under $60 per 2 sticks.
 // SSDs: 2+ drives of one capacity (450GB+), under $60 per drive.
-export const BULK_RAM_MAX_PER_PAIR = 60;
+// Same limit as bulk RAM alerts: under $59 per 16GB (= per 2x8GB sticks).
+export const BULK_RAM_MAX_PER_PAIR = 59;
 export const BULK_SSD_MAX_EACH = 60;
 export function ssdLotInfo(title) {
   const t = normalizeListingText(title);
@@ -328,7 +329,7 @@ async function combos(read) {
 export const FLIPPER_SECTIONS = {
   ddr4: { title: "DDR4 bulk 8GB sticks", run: ddr4 },
   nvme500: { title: "500GB NVMe SSDs", run: nvme500 },
-  bulkram: { title: "Bulk DDR4 lots (under $60 per 2 sticks)", run: bulkRam },
+  bulkram: { title: "Bulk DDR4 lots (under $59 per 2 sticks)", run: bulkRam },
   bulkssd: { title: "Bulk SSD lots (under $60 per drive)", run: bulkSsd },
   cases: { title: "RGB cases under $52 (Micro-ATX+)", run: cases },
   whitecases: { title: "White cases with ARGB fans (≤ $70)", run: whiteArgbCases },

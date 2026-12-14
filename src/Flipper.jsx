@@ -12,7 +12,7 @@ const BLURB={
   nvme500:"500GB / 512GB NVMe M.2 SSDs at least 10% under the going used price, cheapest first.",
   cases:"RGB cases at $52 or less, Micro-ATX or bigger. No open-air frames, test benches or Mini-ITX.",
   whitecases:"White cases that come with ARGB fans, Micro-ATX or bigger, $70 or less. Well-known case brands first.",
-  bulkram:"Lots of 4+ DDR4 8GB sticks at 3000MHz or faster, shown only when they work out under $60 per 2 sticks. Cheapest per pair first.",
+  bulkram:"Lots of 4+ DDR4 8GB sticks at 3000MHz or faster, shown only when they work out under $59 per 2 sticks. Cheapest per pair first.",
   bulkssd:"Lots of 2+ SSDs of the same size (450GB+ each), shown only when they work out under $60 per drive. Compared with single used drives of that size.",
   mobo:"Used motherboards (AM4 B450/B550/X570, Intel; no AM5) at $150 or less, at least 10% under that board type's used market. Biggest discount first.",
   psunew:"New 550–750W 80+ rated desktop PSUs at $45 or less, compared with the typical new price for that wattage.",

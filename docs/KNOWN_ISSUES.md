@@ -5,8 +5,14 @@ Each entry: symptom → root cause → fix → how it was verified. Newest first
 ## Refresh chain stalled for a week by a stuck queued run (Dec 7–14, 2026)
 - Symptom: listings and alerts went stale; `state.json` `updatedAt` only advanced about every 13 h (from GitHub's unreliable cron).
 - Root cause: run 47899754186 (workflow_dispatch) sat in `queued` forever. The `next` job's guard counted every non-completed run as "another refresh is already queued/running", so it never dispatched the next run.
-- Fix: the guard now counts only `in_progress` runs and runs queued in the last 3 h; older queued runs are ignored and reported as a workflow warning (`snapshots.yml`, "Start the next refresh"). The stuck run itself must be cancelled from the Actions tab (owner approval).
+- Fix: the guard now counts only `in_progress` runs and runs queued in the last 3 h; older queued runs are ignored and reported as a workflow warning (`snapshots.yml`, "Start the next refresh"). PR #53 had a parallel 90-minute fix; main's version was kept (it also never ignores a long in-progress run).
+- The stuck run has 0 jobs and GitHub refuses to cancel it (`cancel` and `force-cancel` both return 409 "has not been queued yet"). It is harmless now; it can only be removed by deleting the run record.
 - Verified: jq filters tested against the real run list (stuck run ignored, an in-progress or fresh queued run still blocks). Confirm on the next chained run's log ("next refresh started").
+
+## Flipper "Bulk DDR4 lots" section empty (Dec 2026) — not a bug
+- Saved data (Dec 13) had only 2 real lots of 4+ DDR4 8GB sticks, at $75 and $84 per 2 sticks, both over the cap; most "lot" titles are 2-stick kits or lots of 3. Used DDR4 is pricier than the owner's limit right now.
+- The page used $60 per 2 sticks while alerts moved to $59 per 16GB; both now use $59 (regression test in `search-pipeline.test.mjs`).
+- Probe: fetch `data/models/8gb-ddr4-ram-lot.json` and count titles where `ddr4StickInfo()` gives 4+ sticks.
 
 ## Newegg blocked (403) from GitHub and Vercel — **OPEN, won't fix**
 - Cloudflare bot check on search and product pages, first from GitHub runners, now from Vercel too. Newegg rows age out; combos stop updating.

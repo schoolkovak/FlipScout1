@@ -394,6 +394,13 @@ export function evaluateListing({ title, query, category, structuredCondition = 
   if (["gpu", "cpu", "ram", "motherboard", "pc"].includes(kind) && laptopRe(kind).test(t) && !laptopRe(kind).test(q))
     return reject("laptop-or-mobile", t.match(laptopRe(kind))[0]);
   if (kind === "gpu") {
+    // Old cards that share an RX model number: GeForce 6600 / 6800 / 7600 /
+    // 9600 (2004-2008 NVIDIA), Radeon HD 6800 / 7600, "6600 GT", AGP cards.
+    // An AMD RX query never matches an NVIDIA title or an HD-era Radeon.
+    if (/\brx\b/.test(q)) {
+      const wrong = t.match(/\b(?:nvidia|geforce|quadro|gtx?|rtx|ati|agp|hd ?\d{4}|radeon hd|\d{4} ?(?:gt|gs|gso|le)|\d{2,3} ?mb|ddr2|gddr3)\b/);
+      if (wrong) return reject("model-mismatch", wrong[0]);
+    }
     // "For ASUS TUF RX 6700 XT ... Heatsink": a part made for that card.
     // Accessories and enclosures that name a card: SLI/NVLink bridges, risers,
     // sag brackets, power cables, external eGPU boxes.
