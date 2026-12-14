@@ -1,6 +1,7 @@
 ---
 name: flipscout-token-audit
 description: Diagnose Claude's own context and token overhead in FlipScout sessions (plugins, hooks, skills, MCP tools, instructions) using real evidence.
+disable-model-invocation: true
 ---
 Never invent per-plugin token figures.
 

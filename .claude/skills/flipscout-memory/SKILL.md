@@ -1,6 +1,7 @@
 ---
 name: flipscout-memory
 description: Keep FlipScout's permanent project knowledge (CLAUDE.md + docs/) accurate after a change, incident or new owner requirement.
+disable-model-invocation: true
 ---
 Source of truth: the GitHub repo docs. No other memory system.
 
