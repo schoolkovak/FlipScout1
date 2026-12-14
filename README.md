@@ -1,5 +1,7 @@
 # FlipScout
 
+> Current project docs: [CLAUDE.md](CLAUDE.md) and [docs/](docs/) (architecture, deal rules, known issues, testing, deployment). Parts of this README describe the original Serper-first design.
+
 FlipScout tracks live PC part prices across trusted US stores and marketplaces and surfaces the cheapest real deals.
 
 ## What works now

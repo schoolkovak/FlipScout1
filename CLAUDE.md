@@ -1,0 +1,46 @@
+# FlipScout — project instructions
+
+PC-parts deal finder for a used gaming-PC flipper: saved eBay/store listings, a Flipper Deals page, and real-time phone alerts (ntfy).
+Live site: https://flip-scout-ebon.vercel.app · Repo: schoolkovak/FlipScout1.
+
+## Priorities (in this order)
+1. Application reliability 2. Correctness 3. Regression prevention 4. Production verification
+5. Persistent project knowledge 6. Token efficiency 7. Code simplicity.
+Never trade any of 1–5 for 6–7.
+
+## Before you change anything
+Read only the docs that matter for the task:
+
+| Doc | Read it when |
+|---|---|
+| `docs/ARCHITECTURE.md` | touching any code: where data comes from, flows and lives |
+| `docs/DEAL_RULES.md` | deal rules, alerts, Flipper Deals, filters, price targets (the owner's current requirements) |
+| `docs/KNOWN_ISSUES.md` | debugging, stores, eBay, the refresh chain — check before "fixing" anything twice |
+| `docs/TESTING.md` | before every push: required tests and production checks |
+| `docs/DEPLOYMENT.md` | deploys, rollback, the scheduled refresh chain, recovery, the cloud environment |
+| `docs/DECISIONS.md` | before reversing an established design choice |
+
+`docs/OVERNIGHT.md` is the dated change log (history only).
+
+## After every meaningful change
+- Update the docs it affects in the same PR (rules → `DEAL_RULES.md`, flow → `ARCHITECTURE.md`, a new choice → `DECISIONS.md`).
+- Any regression or production failure found → add it to `docs/KNOWN_ISSUES.md` (symptom, root cause, fix, how it was verified).
+- Add a regression test when the bug can be expressed as one (`scripts/regression.test.mjs`).
+
+## Non-negotiables
+- No secrets in the repo, ever. Keys live only in Vercel / GitHub settings (names in `.env.example`). Never hardcode an API key or invent marketplace access.
+- The owner's email, phone and street address must not be committed (the delivery ZIP in code is fine).
+- Real listings only: every shown or alerted item is a live, verified store/eBay listing with a direct link. Never fabricate data.
+- No captcha solving, proxy tricks or bot-check evasion. A store that blocks us stays blocked (see `KNOWN_ISSUES.md`).
+- Git: work on the branch the session names, open a PR into `main`, merge only when CI is green. Never force-push `main`. Never commit to the `data` branch by hand (the refresh workflow owns it).
+- Production verification after every merge that changes behavior (`docs/TESTING.md` § Production). Report results honestly; "should work" is not verified.
+- "tomato" from the owner = restore `main` to branch `tomato` (56d201c) through a revert PR.
+
+## Commands
+- `npm ci` · `npm test` (smoke + regression + search pipeline, offline) · `npm run build` (Vite) · `npm run dev` (Vite + local API on :8787).
+- CI (`.github/workflows/ci.yml`) also runs `node --check` on every API/script file; add new server files there.
+
+## Plugins and skills
+This file and the owner's instructions override any plugin or skill. Project plugins (`.claude/settings.json`): superpowers, context7, playwright.
+- Superpowers: use `systematic-debugging`, `test-driven-development`, `verification-before-completion` and `receiving-code-review` when they fit. Do not auto-run `brainstorming`, `writing-plans`, `executing-plans`, `subagent-driven-development`, `using-git-worktrees` or `finishing-a-development-branch` unless the owner asks; never create `docs/superpowers/`; this repo's PR flow replaces theirs.
+- Context7: library docs lookup only when needed. Playwright: browser checks of the live site or a local build.

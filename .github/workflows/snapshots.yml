@@ -114,6 +114,11 @@ jobs:
         run: |
           # Keep refreshes about an hour apart even when there was little to do.
           wait=$(( 2700 - ($(date +%s) - NEXT_START) )); if [ "$wait" -gt 0 ]; then sleep "$wait"; fi
-          others=$(gh run list --workflow snapshots.yml --limit 20 --json databaseId,status \
-            -q '[.[] | select(.databaseId != ${{ github.run_id }}) | select(.status != "completed")] | length')
+          # Only a refresh that is running, or was queued in the last 3 hours,
+          # stops the chain. A run stuck in "queued" (GitHub glitch, Dec 7-14
+          # 2026) blocked the chain for a week: stale ones are only reported.
+          runs=$(gh run list --workflow snapshots.yml --limit 30 --json databaseId,status,createdAt)
+          others=$(echo "$runs" | jq --argjson me ${{ github.run_id }} '[.[] | select(.databaseId != $me and .status != "completed") | select(.status == "in_progress" or (now - (.createdAt | fromdateiso8601)) < 10800)] | length')
+          stale=$(echo "$runs" | jq -r --argjson me ${{ github.run_id }} '.[] | select(.databaseId != $me and .status != "completed" and .status != "in_progress" and (now - (.createdAt | fromdateiso8601)) >= 10800) | "\(.databaseId) \(.status) since \(.createdAt)"')
+          if [ -n "$stale" ]; then echo "::warning::Stale refresh run(s) ignored (cancel them in the Actions tab): $stale"; fi
           if [ "$others" = "0" ]; then gh workflow run snapshots.yml --ref main; echo "next refresh started"; else echo "another refresh is already queued/running"; fi

@@ -1,0 +1,48 @@
+# Known issues and past failures
+
+Each entry: symptom → root cause → fix → how it was verified. Newest first. Add an entry for every regression or production failure. Mark open items **OPEN**.
+
+## Refresh chain stalled for a week by a stuck queued run (Dec 7–14, 2026)
+- Symptom: listings and alerts went stale; `state.json` `updatedAt` only advanced about every 13 h (from GitHub's unreliable cron).
+- Root cause: run 47899754186 (workflow_dispatch) sat in `queued` forever. The `next` job's guard counted every non-completed run as "another refresh is already queued/running", so it never dispatched the next run.
+- Fix: the guard now counts only `in_progress` runs and runs queued in the last 3 h; older queued runs are ignored and reported as a workflow warning (`snapshots.yml`, "Start the next refresh"). The stuck run itself must be cancelled from the Actions tab (owner approval).
+- Verified: jq filters tested against the real run list (stuck run ignored, an in-progress or fresh queued run still blocks). Confirm on the next chained run's log ("next refresh started").
+
+## Newegg blocked (403) from GitHub and Vercel — **OPEN, won't fix**
+- Cloudflare bot check on search and product pages, first from GitHub runners, now from Vercel too. Newegg rows age out; combos stop updating.
+- No workaround by policy (no bot-check evasion). Build-your-own pairing discounts are only on product pages, so they're not read.
+
+## Amazon 503 / captcha
+- GitHub runners are blocked on the first request; Vercel (`/api/stores/amazon`) works intermittently (503 under quick repeats).
+- A blocked page used to be saved as "0 results", wiping saved Amazon listings → blocked/empty pages now count as errors and keep the saved rows. Amazon lives in the slow lane (≈1 search per 4 min).
+
+## AliExpress / Mercari
+- AliExpress refuses GitHub connections at speed and shows a captcha after ~5 quick searches → slow lane, one search every ~4 min, no captcha solving. Its listings never alert ("lowest option" variants).
+- Mercari: Cloudflare 403 and listings usually already sold → hidden.
+
+## eBay bulk `getItems` returns 403 for this keyset
+- The "still for sale?" check silently never ran. Fix: one `getItem` / `getItemByLegacyId` per listing (`api/_lib/verify.js`, 15-min cache, 8 per model page, 20 per alert batch).
+- eBay pages fetched via Google also 403 → eBay listings come only from the official API.
+
+## GitHub cron unreliable
+- The hourly "Refresh listings" cron fired only twice in the first days, and later only about every 13 h. Fix: self-chaining (`next` job dispatches the next run); cron kept as backup. See the stuck-run entry for the chain's own failure mode.
+
+## Flipper Deals "read is not a function"
+- Sections were called without the saved-data reader; one failing section broke the page. Fix: the reader defaults to saved data and each section fails on its own.
+
+## Newegg queue stalled on 3 failing GPU searches
+- Failing models sorted first, hit the give-up limit every run. Fix: failures count as checked (queue rotates), limit 5, 4 s gaps.
+
+## Data branch caused failed Vercel deployments
+- Every `data` push tried to deploy. Fix: publish writes `vercel.json` with `git.deploymentEnabled: false` on the `data` branch.
+
+## Alert quality regressions (fixed; keep the tests)
+- Cases section mixed all case models into one market → every cheap new case looked ~50% under. Cases no longer alert.
+- Alerts need a resale value from 5+ used listings.
+- Foreign eBay listings showed converted prices (CA$101.99 RX 580 as $51) → US sellers + USD only.
+- False matches: PSU extension cables as PSUs, GPU heatsinks/fan sets, laptop RAM by part number, box-only listings, case-fan packs as cases, "SATA … NOT NVMe" under NVMe, CAMM/LPCAMM, rackmount cases, portable monitors, 260-pin SODIMM lots as desktop bulk RAM. Tests for these live in `scripts/search-pipeline.test.mjs`; add one for every new misfit.
+- Bulk lot counts: "2.5-inch" and "Gen 3 x 4" are not lot counts.
+
+## Environment notes
+- Node: CI and Vercel use Node 24 (`engines`), the refresh workflow uses Node 20. Both work today; keep scripts compatible with 20 until the workflow is moved.
+- Claude Code cloud containers: Node `fetch` needs `NODE_USE_ENV_PROXY=1 NODE_EXTRA_CA_CERTS=/root/.ccr/ca-bundle.crt`; plugin caches are wiped on reset (see `DEPLOYMENT.md` § Development environment).

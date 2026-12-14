@@ -1,6 +1,6 @@
 // Deal alerts (ntfy push to the phone), computed from saved listings after
 // each refresh and from the real-time watcher's new listings. No API credits.
-// Rules (Dec 2026, see docs/ALERTS.md):
+// Rules (Dec 2026, see docs/DEAL_RULES.md):
 //   * general deals: 20%+ under a realistic resale value (35th percentile of
 //     clean used eBay listings) and $12+ profit / 12%+ return after eBay's
 //     13% fee and shipping it out
