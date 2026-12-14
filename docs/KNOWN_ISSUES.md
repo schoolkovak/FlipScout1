@@ -2,6 +2,20 @@
 
 Each entry: symptom → root cause → fix → how it was verified. Newest first. Add an entry for every regression or production failure. Mark open items **OPEN**.
 
+## Silent alert failures found in the Dec 14, 2026 audit (fixed, tests in `search-pipeline.test.mjs`)
+- `sendAlerts()` with no ntfy topic returned a fake `{ ok: true }` and recorded alerts as sent. Now: nothing sent, `error: "no ntfy topic"`.
+- eBay live-check outage (`/api/deals/search?check=` → `checked: 0` + `error`) looked like "nothing is live": every eBay candidate was dropped silently. Now the check throws, eBay deals are **deferred** (not marked sent, retried next pass) and counted (`verifyFailures`, `alertsDeferred`).
+- ntfy failures: no retry, no timeout, no count. Now one retry on network/5xx, 15 s timeout, `alertFailures`; unsent deals stay eligible.
+- Watcher: an eBay error (`ok: false`) was treated as zero new listings, and listings were marked seen before processing. Now errors are counted (`watchErrors`) and IDs are marked seen only after processing succeeds.
+- The saved-data alert pass (how quiet-hours and deferred deals get sent later) only ran when the refresh re-fetched something; now it runs every refresh.
+- Not changed, by design: the watcher only alerts listings posted in the last 3 h; older ones (e.g. after an outage) are covered by the catch-up refresh of every stale model plus the saved-data alert pass.
+
+## Paid store search out of credits (Dec 2026) — **OPEN, owner decision**
+- Serper returns HTTP 400 "Not enough credits"; the builder stops paid search for the run (no repeated spending). eBay (free API) is unaffected.
+
+## ntfy topic is public — **OPEN, owner action**
+- The default topic is written in the public workflow files, so anyone can read or post to it. Fix without code: pick a new random topic, subscribe the phone, save it as repo secret `NTFY_TOPIC` (workflows already prefer the secret), then remove the default.
+
 ## Refresh chain stalled for a week by a stuck queued run (Dec 7–14, 2026)
 - Symptom: listings and alerts went stale; `state.json` `updatedAt` only advanced about every 13 h (from GitHub's unreliable cron).
 - Root cause: run 47899754186 (workflow_dispatch) sat in `queued` forever. The `next` job's guard counted every non-completed run as "another refresh is already queued/running", so it never dispatched the next run.

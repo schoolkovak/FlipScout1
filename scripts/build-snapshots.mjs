@@ -244,6 +244,26 @@ async function main() {
   // "--only=aliexpress": the slow AliExpress pass that runs while the refresh
   // chain waits between runs (see snapshots.yml) — nothing else.
   const slowAli = args.only === "aliexpress";
+  log.job = slowAli ? "watch" : "refresh";
+  if (process.env.GITHUB_SHA) log.sha = process.env.GITHUB_SHA.slice(0, 7);
+  // Alert outcomes, kept apart: sent, ntfy failed (retried later), deferred
+  // by a failed live check (retried later), held by quiet hours.
+  const countAlertOutcome = r => {
+    if (r.sent?.length) state.lastAlertAt = now();
+    if (r.failed) log.alertFailures = (log.alertFailures || 0) + r.failed;
+    if (r.verifyError) { log.verifyFailures = (log.verifyFailures || 0) + 1; log.errors.push("live check: " + r.verifyError); }
+    if (r.deferred) log.alertsDeferred = (log.alertsDeferred || 0) + r.deferred;
+    if (r.quiet) log.alertsQuiet = (log.alertsQuiet || 0) + r.candidates;
+    if (r.error) log.errors.push("alerts: " + r.error);
+  };
+  // Outage visibility: the first refresh after a gap of 2+ hours says so on
+  // the phone (a stopped scanner can't report itself; this is the recovery
+  // notice, the watchdog workflow is the outage side).
+  const gapH = hoursSince(state.updatedAt);
+  if (!slowAli && process.env.NTFY_TOPIC && gapH > 2 && gapH < 24 * 30) {
+    log.resumedAfterH = Math.round(gapH * 10) / 10;
+    if (!inQuietHours(new Date())) await fetch("https://ntfy.sh/" + encodeURIComponent(process.env.NTFY_TOPIC), { method: "POST", signal: AbortSignal.timeout(15000), headers: { Title: "FlipScout scanner resumed", Tags: "warning", Priority: "default" }, body: `No scan results for ${log.resumedAfterH} h (last data ${state.updatedAt}). Catching up now: every model is refreshed and saved deals are re-checked.` }).catch(e => log.errors.push("resume notice: " + e.message));
+  }
 
   // 1. Free refresh (eBay / Best Buy official APIs): every model.
   if (freeApis && !slowAli) {
@@ -344,7 +364,8 @@ async function main() {
         const live = new Map();
         for (let i = 0; i < urls.length; i += 20) {
           log.checkCalls = (log.checkCalls || 0) + 1;
-          const r = await getJson(SITE + "/api/deals/search?q=check&check=" + encodeURIComponent(urls.slice(i, i + 20).join(",")), 45000).catch(() => ({}));
+          const r = await getJson(SITE + "/api/deals/search?q=check&check=" + encodeURIComponent(urls.slice(i, i + 20).join(",")), 45000);
+          if (!r.checked && r.error) throw new Error("eBay live check failed: " + r.error);
           for (const x of r.live || []) live.set(x.url, x.totalPrice);
         }
         return live;
@@ -377,6 +398,7 @@ async function main() {
         const deals = (await findGreatDeals(DATA, { read })).filter(d => newUrls.has(d.key));
         if (deals.length) {
           const r = await sendAlerts(deals, { topic, alerted: state.alerted || [], alertedPrices: state.alertedPrices || {}, recent: state.alertLog || [], verify });
+          countAlertOutcome(r);
           state.alerted = [...r.sent, ...(state.alerted || [])].slice(0, 2000);
           state.alertedPrices = keepPrices({ ...(state.alertedPrices || {}), ...r.prices }, state.alerted);
           state.alertLog = recentAlerts([...(state.alertLog || []), ...r.log]);
@@ -391,6 +413,7 @@ async function main() {
           saveModel(item, { ...snap, market, resultCount: ranked.length, results: capResults(ranked) }, { history: false });
         }
         log.watchNew = (log.watchNew || 0) + newUrls.size;
+        state.lastNewListingAt = now();
       };
       let cycleNo = 0;
       while (Date.now() - started < RUN_LIMIT_MS - 120000) {
@@ -401,15 +424,22 @@ async function main() {
             log.watchCalls = (log.watchCalls || 0) + 1;
             state.watchCallsToday = (state.watchCallsToday || 0) + 1;
             const d = await getJson(SITE + "/api/deals/search?q=watch&watch=" + type, 30000);
-            for (const o of d.ok ? d.offers || [] : []) {
+            // An eBay error is a failed search, never "no new listings".
+            if (!d.ok) throw new Error("eBay search failed: " + (d.error || "no details"));
+            const ids = new Set();
+            for (const o of d.offers || []) {
               const id = o.providerItemId || o.url;
-              if (!id || seen.has(id)) continue;
-              seen.add(id);
-              if (o.freshness && hoursSince(o.freshness) > 3) continue; // only just-posted listings
+              if (!id || seen.has(id) || ids.has(id)) continue;
+              ids.add(id);
+              // Older listings are covered by the catalog refresh + saved-data alert pass.
+              if (o.freshness && hoursSince(o.freshness) > 3) continue;
               fresh.push({ o, group });
             }
             await processType(type, fresh);
-          } catch (e) { log.errors.push("watch " + type + ": " + e.message); }
+            // Seen only once processed: a listing whose processing failed is retried next cycle.
+            for (const id of ids) seen.add(id);
+            state.lastWatchOkAt = now();
+          } catch (e) { log.watchErrors = (log.watchErrors || 0) + 1; log.errors.push("watch " + type + ": " + e.message); }
         }
         state.watchSeen = [...seen].slice(-5000);
         const gap = inQuietHours(new Date()) ? QUIET_WATCH_GAP_MS : WATCH_GAP_MS;
@@ -483,6 +513,7 @@ async function main() {
     const live = new Map(), gone = new Set();
     for (let i = 0; i < urls.length; i += 20) {
       const r = await getJson(SITE + "/api/deals/search?q=check&check=" + encodeURIComponent(urls.slice(i, i + 20).join(",")), 45000);
+      if (!r.checked && r.error) throw new Error("eBay live check failed: " + r.error);
       for (const x of r.live || []) live.set(x.url, x.totalPrice);
       for (const u of r.gone || []) gone.add(u);
     }
@@ -514,12 +545,16 @@ async function main() {
 
   // 3. Great-deal alerts from the saved listings (no credits).
   const topic = process.env.NTFY_TOPIC || "";
-  if (topic && !slowAli && (log.free > 0 || log.paid > 0 || log.newegg > 0 || log.amazon > 0 || log.aliexpress > 0)) {
+  // Runs every refresh (no credits): it is also how deals held by quiet hours,
+  // a failed live check or a failed ntfy request get sent later.
+  if (topic && !slowAli) {
     try {
       const deals = await findGreatDeals(DATA);
       // Ask eBay (through the site) which deal listings are still for sale.
       const verify = async urls => (await checkEbay(urls)).live;
-      const { sent, log: sentLog, candidates, quiet, prices } = await sendAlerts(deals, { topic, alerted: state.alerted || [], alertedPrices: state.alertedPrices || {}, recent: state.alertLog || [], verify });
+      const r = await sendAlerts(deals, { topic, alerted: state.alerted || [], alertedPrices: state.alertedPrices || {}, recent: state.alertLog || [], verify });
+      const { sent, log: sentLog, candidates, quiet, prices } = r;
+      countAlertOutcome(r);
       if (quiet) console.log("deal alerts: quiet hours, none sent");
       state.alerted = [...sent, ...(state.alerted || [])].slice(0, 2000);
       state.alertedPrices = keepPrices({ ...(state.alertedPrices || {}), ...prices }, state.alerted);
@@ -532,7 +567,7 @@ async function main() {
     } catch (e) { log.errors.push("alerts: " + e.message); }
   }
 
-  const changed = log.free > 0 || log.paid > 0 || log.newegg > 0 || log.amazon > 0 || log.aliexpress > 0 || log.combos > 0 || log.watched > 0;
+  const changed = log.free > 0 || log.paid > 0 || log.newegg > 0 || log.amazon > 0 || log.aliexpress > 0 || log.combos > 0 || log.watched > 0 || log.alerts > 0 || log.watchAlerts > 0 || log.watchErrors > 0 || log.alertFailures > 0;
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, "changed=" + changed + "\n");
   if (!changed) { console.log("nothing to refresh this run", JSON.stringify(log)); return; }
   state.runs = [log, ...(state.runs || [])].slice(0, 30);

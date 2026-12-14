@@ -430,6 +430,10 @@ export function diversify(deals) {
 export const PRICE_DROP = 0.1;
 export const keepPrices = (prices, alerted) => { const keep = new Set(alerted); return Object.fromEntries(Object.entries(prices).filter(([k]) => keep.has(k))); };
 export async function sendAlerts(deals, { topic, alerted = [], alertedPrices = {}, recent = [], fetchImpl = fetch, server = "https://ntfy.sh", verify = null, now = new Date() } = {}) {
+  // No topic = nothing can be delivered: never report alerts as sent.
+  if (!topic) return { sent: [], log: [], prices: {}, candidates: deals.length, failed: 0, error: "no ntfy topic" };
+  // Quiet hours: nothing is marked sent, so these deals stay eligible and the
+  // first alert pass after 8am ET sends them (after a fresh live check).
   if (inQuietHours(now)) return { sent: [], log: [], prices: {}, candidates: deals.length, quiet: true };
   const seen = new Set(alerted);
   const today = {};
@@ -446,22 +450,34 @@ export async function sendAlerts(deals, { topic, alerted = [], alertedPrices = {
   // sent (twice each family's batch limit, to cover sold / repriced ones).
   const room = {};
   fresh = fresh.filter(d => { room[d.family] = (room[d.family] || 0) + 1; return d.target || room[d.family] <= limitOf(d.family).perRun * 2; }).slice(0, MAX_PER_RUN * 2);
+  // Live check (one eBay call per listing). If the check itself fails, the
+  // eBay deals are deferred, not dropped: they aren't marked sent, so the
+  // next alert pass retries them.
+  let verifyError = null, deferred = 0;
   if (verify) {
-    const ebay = fresh.filter(d => /ebay\.com\/itm\//.test(d.url)).map(d => d.url);
-    const live = ebay.length ? await verify(ebay).catch(() => new Map()) : new Map();
-    fresh = fresh.filter(d => !/ebay\.com\/itm\//.test(d.url) || (live.has(d.url) && live.get(d.url) <= d.price + 0.5));
+    const isEbay = d => /ebay\.com\/itm\//.test(d.url);
+    const ebay = fresh.filter(isEbay).map(d => d.url);
+    let live = new Map();
+    if (ebay.length) try { live = await verify(ebay); } catch (e) { verifyError = String(e?.message || e).slice(0, 160); }
+    if (verifyError) { deferred = ebay.length; fresh = fresh.filter(d => !isEbay(d)); }
+    else fresh = fresh.filter(d => !isEbay(d) || (live.has(d.url) && live.get(d.url) <= d.price + 0.5));
   }
   const taken = {};
   fresh = fresh.filter(d => { taken[d.family] = (taken[d.family] || 0) + 1; return d.target || taken[d.family] <= limitOf(d.family).perRun; }).slice(0, MAX_PER_RUN);
+  // Only an alert ntfy accepted (HTTP 2xx) counts as sent; a failed one stays
+  // eligible for the next pass. Network errors and 5xx get one retry.
   const sent = [], log = [], prices = {};
+  let failed = 0;
+  const post = d => fetchImpl(server + "/" + encodeURIComponent(topic), { method: "POST", signal: AbortSignal.timeout(15000), ...alertMessage(d, now) }).catch(e => ({ ok: false, status: String(e?.name || e) }));
   for (const d of fresh) {
-    const r = topic ? await fetchImpl(server + "/" + encodeURIComponent(topic), { method: "POST", ...alertMessage(d, now) }).catch(e => ({ ok: false, status: String(e) })) : { ok: true };
-    if (!r.ok) { console.log("alert failed", r.status); continue; }
+    let r = await post(d);
+    if (!r.ok && !(r.status >= 400 && r.status < 500)) r = await post(d);
+    if (!r.ok) { failed++; console.log("alert failed", r.status); continue; }
     sent.push(d.key);
     prices[d.key] = d.price;
     log.push({ f: d.family, at: now.toISOString() });
   }
-  return { sent, log, prices, candidates: deals.length };
+  return { sent, log, prices, candidates: deals.length, failed, deferred, verifyError };
 }
 
 // Keeps the last 24 h of the alert log (for the per-family daily limit).

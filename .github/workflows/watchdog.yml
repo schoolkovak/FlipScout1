@@ -1,0 +1,40 @@
+name: Scanner watchdog
+# Independent of the refresh chain: if no "Refresh listings" run is running
+# and none started in the last 80 minutes, start one and say so on the phone.
+# A run stuck in "queued" for 3+ hours doesn't count (Dec 7-14 2026 incident).
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+permissions:
+  actions: write
+concurrency:
+  group: watchdog
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Restart the scanner if it stopped
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC || 'flipscout-deals-7f3c9a2e51b84d06' }}
+        run: |
+          runs=$(gh run list --workflow snapshots.yml --limit 30 --json databaseId,status,createdAt)
+          active=$(echo "$runs" | jq '[.[] | select(.status != "completed") | select(.status == "in_progress" or (now - (.createdAt | fromdateiso8601)) < 10800)] | length')
+          last=$(echo "$runs" | jq -r '[.[] | select(.status == "completed" or .status == "in_progress")][0].createdAt // empty')
+          age=$(( ( $(date +%s) - $(date -d "${last:-1970-01-01T00:00:00Z}" +%s) ) / 60 ))
+          echo "active=$active last_start=$last age_min=$age"
+          if [ "$active" != "0" ] || [ "$age" -lt 80 ]; then echo "scanner OK"; exit 0; fi
+          if gh workflow run snapshots.yml --ref main; then
+            msg="No refresh had started for $age min, so the watchdog restarted it."
+            echo "::warning::$msg"
+            curl -fsS -m 15 -H "Title: FlipScout scanner was stopped" -H "Tags: rotating_light" -H "Priority: high" -d "$msg" "https://ntfy.sh/$NTFY_TOPIC" >/dev/null || echo "ntfy notice failed"
+          else
+            echo "::error::watchdog could not dispatch Refresh listings"
+            # At most one failure notice an hour.
+            if [ "$(date +%M)" -lt 10 ]; then curl -fsS -m 15 -H "Title: FlipScout scanner is down" -H "Tags: sos" -H "Priority: urgent" -d "No refresh for $age min and the watchdog could not restart it. Check GitHub Actions." "https://ntfy.sh/$NTFY_TOPIC" >/dev/null || true; fi
+            exit 1
+          fi
