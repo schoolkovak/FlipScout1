@@ -9,7 +9,8 @@ Code: `scripts/deal-alerts.mjs` (rules, tiers, message), `scripts/xeon-deals.mjs
 |---|---|
 | Any deal | 20%+ under resale value, and $12+ profit and 12%+ return after eBay's 13% fee and shipping it out (`SHIP_OUT`: GPU/board $12, CPU $5, PSU $15, case $20, SSD $4, RAM $2.50) |
 | Resale value | 35th percentile of clean used eBay listings for that model, needs 5+ listings (asking prices run above sold prices) |
-| GPUs | Used-market rules above (no launch-MSRP cap). Never RX 5500 XT. No single-fan cards when the title shows it ("single fan", "1 fan", ITX, ASUS Phoenix, blower); no fan count in the title still alerts. Old GeForce 6600/6800/7600/9600 and Radeon HD cards are never priced as RX cards |
+| GPUs $120–$250 (Dec 19 2026) | Judged against the card's **launch MSRP**, not the used market: 30%+ under launch MSRP (price incl. shipping), never above the card's used resale value (`GPU_SKIP_OVER_USED`), no profit check. 3-fan cards rank first (+10), then 2-fan (+3); fan count read from the title only ("triple fan", "Trio", "Windforce 3X", FTW3, XC3 / "dual fan", ASUS Dual, "Ventus 2X"). Tiers by % under MSRP: 1 = 70%+, 2 = 60%+, 3 = 50%+, 4 = 40%+, 5 = 30%+; never "great", so the GPU daily limit applies. Message: "launch MSRP ~$X (N% under)", fan count, used resale. Code: `gpumsrp` in `api/_lib/flipper.js`, `gpuMsrpDeals` in `scripts/deal-alerts.mjs` |
+| GPUs (other prices) | Used-market rules above (no launch-MSRP cap). Never RX 5500 XT. No single-fan cards when the title shows it ("single fan", "1 fan", ITX, ASUS Phoenix, MSI Aero, blower); no fan count in the title still alerts. Old GeForce 6600/6800/7600/9600 and Radeon HD cards are never priced as RX cards |
 | CPUs | AM4 Ryzen under $100. No Ryzen 3, no Ryzen 5 1600 / 1600X / 1600 AF, no Intel. APUs "with Radeon Graphics" count as CPUs; a Radeon card in the title is a bundle |
 | Motherboards | AM4 only (never Intel, incl. X99). Any AM4 board under $70; X570 $65 or less |
 | RAM | Bulk only: 4+ desktop DDR4 sticks of 8GB+, 3000MHz+ (any stated speed under 3000 = no alert; no speed stated still alerts with "Speed not listed"), under $59 per 16GB ($59 per 2×8GB, $118 per 2×16GB), shown as price per 2 sticks incl. shipping. No SODIMM/260-pin |
@@ -57,6 +58,7 @@ Built only from saved listings (no credits). A listing must be 10%+ under its mo
 | `psu` PSUs | 550–750W Bronze/Gold first |
 | `ryzen` Ryzen CPUs | under $65, appeal per dollar; no AM5 |
 | `mobo` Motherboards | used ≤ $150, 10%+ under that board type's market, 5 per type; no AM5 |
+| `gpumsrp` GPUs $120–$250 under MSRP | 30%+ under launch MSRP, not above the used market, no single-fan; ranked by % under MSRP + fan bonus (3-fan +10, 2-fan +3), 4 per model |
 | `gpu` GPUs | ranked by buyer appeal² ÷ price, 4 per model |
 | `combos` Newegg combos | real combo discount ≥ $10, every paid item a flip part; RAM combos only at 20%+ savings; no AM5 |
 

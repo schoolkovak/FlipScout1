@@ -280,6 +280,62 @@ async function appeal(read, names, table, { maxPrice = Infinity, appealPower = 1
   rows.sort((a, b) => b.score - a.score || b.appeal - a.appeal);
   return { ...s, listings: rows };
 }
+// ---- GPUs $120–$250, priced against launch MSRP (Natalie, Dec 19 2026) ---
+// Used GPU prices run far above launch MSRP (Dec 2026), so this section
+// measures the discount from the card's launch MSRP, not its used market.
+// 3-fan cards rank first, 2-fan next; single-fan cards never show.
+// GPU_SKIP_OVER_USED: an old card can be far under its launch MSRP and still
+// cost more than it sells for used (a GTX 1070 at $200 vs $379 MSRP); those
+// are left out.
+export const GPU_MSRP_BAND = { min: 120, max: 250 };
+export const GPU_MSRP_MIN_PCT = 30;
+export const GPU_SKIP_OVER_USED = true;
+export const inGpuMsrpBand = price => price >= GPU_MSRP_BAND.min && price <= GPU_MSRP_BAND.max;
+// No single-fan GPUs (Natalie, Dec 2026), when the title shows it: "single
+// fan", "1 fan", ITX cards, ASUS Phoenix, MSI Aero, blower cards. A title
+// that doesn't say how many fans still counts.
+const SINGLE_FAN = /\b(?:single|one|1) ?fans?\b|\bitx\b|\bphoenix\b|\baero\b|\bblower\b/;
+export const singleFanGpu = title => SINGLE_FAN.test(normalizeListingText(title));
+export const SKIP_GPU = /\b(?:rx ?)?5500 ?xt\b/;
+// Fan count from the title only when it says so (3, 2, 1 or null = unknown).
+const THREE_FAN = /\b(?:3|three|triple|tri) ?fans?\b|\b3 ?x ?fans?\b|\btrio\b|\b(?:windforce|ventus|twin frozr|iceq) ?3 ?x\b|\bftw3\b|\bxc3\b/;
+const TWO_FAN = /\b(?:2|two|dual|twin) ?fans?\b|\b2 ?x ?fans?\b|\b(?:windforce|ventus) ?2 ?x\b|\bdual\b(?! ?(?:slot|bios|link|dvi|hdmi|monitor))/;
+export function gpuFans(title) {
+  const t = normalizeListingText(title);
+  if (singleFanGpu(t)) return 1;
+  if (/\bhybrid\b/.test(t)) return null; // water-cooled (EVGA FTW3 Hybrid)
+  if (THREE_FAN.test(t)) return 3;
+  if (TWO_FAN.test(t)) return 2;
+  return null;
+}
+const FAN_BONUS = { 3: 10, 2: 3 };
+async function gpuMsrp(read) {
+  const g = PART_GROUPS.find(x => x.id === "gpu");
+  const msrpOf = new Map(g.series.flatMap(x => x.items).map(i => [i.name, Number(i.msrp) || 0]));
+  const names = [...msrpOf.keys()].filter(n => msrpOf.get(n) > GPU_MSRP_BAND.min);
+  const s = await saved(names, read);
+  const rows = [];
+  for (const { name, snap } of s.perModel) {
+    const msrp = Number(snap.msrp) || msrpOf.get(name);
+    if (!msrp) continue;
+    const market = usedMarket(snap.results);
+    const n = usedCount(snap.results);
+    rows.push(...snap.results
+      .filter(x => x.url && inGpuMsrpBand(x.totalPrice) && sane(x.totalPrice, market)
+        && !singleFanGpu(x.title) && !SKIP_GPU.test(normalizeListingText(x.title + " " + name))
+        && !(GPU_SKIP_OVER_USED && market && x.totalPrice > market))
+      .map(x => {
+        const msrpPct = Math.round((msrp - x.totalPrice) / msrp * 100);
+        const fans = gpuFans(x.title);
+        return { ...slim(x), model: name, msrp, msrpPct, fans, ...dealFields(x.totalPrice, market, n), score: msrpPct + (FAN_BONUS[fans] || 0) };
+      })
+      .filter(d => d.msrpPct >= GPU_MSRP_MIN_PCT)
+      .sort((a, b) => b.score - a.score || a.totalPrice - b.totalPrice).slice(0, 4));
+  }
+  rows.sort((a, b) => b.score - a.score || a.totalPrice - b.totalPrice);
+  return { ...s, listings: rows };
+}
+
 const ryzen = read => appeal(read, catalogNames("cpu", n => /^Ryzen/.test(n)), CPUS, { maxPrice: 65 });
 const gpus = read => appeal(read, catalogNames("gpu", () => true), GPUS, { appealPower: 2 });
 
@@ -337,6 +393,7 @@ export const FLIPPER_SECTIONS = {
   psu: { title: "PSUs 550–750W Bronze/Gold", run: psus },
   ryzen: { title: "Ryzen CPUs under $65", run: ryzen },
   mobo: { title: "Motherboards under their used market (≤ $150)", run: mobos },
+  gpumsrp: { title: "GPUs $120–$250 under launch MSRP", run: gpuMsrp },
   gpu: { title: "GPUs buyers want — appeal for the money", run: gpus },
   combos: { title: "Newegg combo deals", run: combos }
 };

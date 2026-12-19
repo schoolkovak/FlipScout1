@@ -6,7 +6,7 @@ import {useTaxState} from "./taxContext.js";
 
 // Flipper Deals: the parts a gaming-PC flipper buys most, ranked the way a
 // flipper shops. Built from saved listings, so opening it costs no credits.
-const ICONS={ddr4:MemoryStick,bulkram:MemoryStick,nvme500:HardDrive,bulkssd:HardDrive,cases:Box,whitecases:Box,psu:Plug,psunew:Plug,ryzen:Cpu,gpu:Flame,combos:Package,mobo:CircuitBoard};
+const ICONS={ddr4:MemoryStick,bulkram:MemoryStick,nvme500:HardDrive,bulkssd:HardDrive,cases:Box,whitecases:Box,psu:Plug,psunew:Plug,ryzen:Cpu,gpu:Flame,gpumsrp:Flame,combos:Package,mobo:CircuitBoard};
 const BLURB={
   ddr4:"8GB DDR4 sticks at 3000MHz or faster, under $65 per pair (2×8GB) and at least 10% under the going price. Bulk lots (8+ sticks) and kits are split into a per-pair price.",
   nvme500:"500GB / 512GB NVMe M.2 SSDs at least 10% under the going used price, cheapest first.",
@@ -19,6 +19,7 @@ const BLURB={
   psu:"550W / 650W first, then 750W, at least 10% under the going price for that wattage. 80+ Bronze and Gold ranked ahead of everything else.",
   ryzen:"Ryzen chips at $65 or less (shipping included), at least 10% under their own used market price, ranked by buyer appeal per dollar.",
   combos:"Newegg bundles (CPU + motherboard, case + PSU, GPU + PSU…) that cost less than buying the parts separately, biggest % saved first. No AM5 CPUs or boards; bundles with RAM only at 20%+ savings. Total includes FL sales tax. Checked every few hours.",
+  gpumsrp:"GPUs at $120–$250 (shipping included), at least 30% under the card's launch MSRP. 3-fan cards first, then 2-fan; no single-fan cards. Cards priced above what they sell for used are left out.",
   gpu:"Ranked by what buyers want: newer, popular cards (RTX 50 / 40, RX 9000) rank high as long as the price is justified. Every card is at least 10% under its own used market price."
 };
 const KEY="fs-flipper-v1";
@@ -26,7 +27,7 @@ const waitList=m=>m.length>4?m.length+" models ("+m.slice(0,3).join(", ")+"…)"
 const ago=iso=>{if(!iso)return "";const h=(Date.now()-Date.parse(iso))/3600000;return h<1?Math.max(1,Math.round(h*60))+"m ago":h<48?Math.round(h)+"h ago":Math.round(h/24)+"d ago";};
 
 function Deal({x}){
-  if(x.underPct==null||!x.market)return null;
+  if(x.underPct==null||!x.market||x.underPct<0)return null;
   const vs=x.marketKind==="new"?"typical new price":"used market";
   return <span className="flipDeal">{x.underPct}% under {vs} (~{money(x.market,0)}{x.perUnit?" per drive":x.perPair?" per pair":""})</span>;
 }
@@ -51,6 +52,7 @@ function Extra({id,x}){
     <span className="flipDeal">Save {money(x.savings,2)} ({x.savingsPct}%) vs {money(x.separate,2)} separately · {money(x.totalAfterTax,2)} total after tax</span>
     {x.parts?.length>0&&<span className="flipParts">{x.parts.map((p,i)=><span key={i}>{p.gift?"🎁 ":""}{p.count>1?p.count+"× ":""}{p.title.slice(0,70)}{p.gift?" (free)":" — "+money(p.price,2)}</span>)}</span>}
   </>;
+  if(id==="gpumsrp")return <span className="flipTag">{x.model} · {x.msrpPct}% under {money(x.msrp,0)} launch MSRP{x.fans===3?" · 3 fans":x.fans===2?" · 2 fans":""}</span>;
   if(id==="ryzen"||id==="gpu")return <span className="flipTag">{x.model} · buyer appeal {x.appeal}/10</span>;
   return null;
 }

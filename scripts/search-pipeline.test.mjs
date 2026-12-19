@@ -1025,7 +1025,8 @@ test("GPUs: no RX 5500 XT; junk listings (laptop chips, read description, local 
     "GTX 1660 Ti": [...[180, 190, 195, 200, 210].map(p => AL("EVGA GTX 1660 Ti 6GB", p)), AL("Genuine Nvidia GTX 1660Ti Video Card 6GB VRam N18E-G0-A1", 90), AL("Zotac GTX 1660 Ti 6GB", 120)]
   });
   const deals = await findGreatDeals(dir);
-  assert.deepEqual(deals.map(d => d.title), ["Zotac GTX 1660 Ti 6GB"]);
+  // The $180 EVGA is 35% under the 1660 Ti's $279 launch MSRP and at its resale value: an MSRP deal (Dec 19 2026).
+  assert.deepEqual(deals.map(d => d.title).sort(), ["EVGA GTX 1660 Ti 6GB", "Zotac GTX 1660 Ti 6GB"]);
   for (const t of ["RX 5500 XT 8GB GIGABYTE (READ DESCRIPTION)", "Local Pickup Only! Dell RTX 4060 Ti 8GB", "AMD Ryzen 9 5950X [DELL/ALIENWARE PSB LOCKED]", "RTX 3070 for parts not working"]) assert.equal(isJunk(t), true, t);
   assert.equal(isJunk("EVGA RTX 3070 XC3 Ultra 8GB tested working"), false);
 });
@@ -1184,8 +1185,8 @@ test("GPUs: a single-fan card far under resale doesn't alert; a dual-fan one doe
   const dir = await alertDir("fs-fan-", {
     "RTX 3060 12GB": [...[200, 205, 210, 215, 220].map(p => AL("MSI RTX 3060 Ventus 2X 12GB", p)), AL("MSI RTX 3060 AERO ITX 12GB", 140), AL("MSI RTX 3060 Ventus 2X 12GB OC", 141)]
   });
-  const got = (await findGreatDeals(dir)).filter(d => d.family === "gpu").map(d => d.price);
-  assert.deepEqual(got, [141]);
+  const got = (await findGreatDeals(dir)).filter(d => d.family === "gpu").map(d => d.price).sort((a, b) => a - b);
+  assert.deepEqual(got, [141, 200], "the $200 Ventus 2X is 39% under the $329 launch MSRP and at resale (Dec 19 2026)");
 });
 
 test("ntfy: 'Sold prices' button opens eBay sold listings for the part", async () => {
@@ -1293,4 +1294,45 @@ test("scanner health: offline / delayed / degraded / healthy from saved state, n
   assert.equal(ok.status, "healthy");
   assert.equal(ok.last24h.newListings, 12); assert.equal(ok.last24h.alerts, 1);
   assert.equal(ok.errors[0].error, "newegg x: HTTP 403");
+});
+
+test("GPUs $120-$250: judged against launch MSRP, 3-fan first, never above the used market (Natalie, Dec 19 2026)", async () => {
+  const { gpuFans, flipperSection } = await import("../api/_lib/flipper.js");
+  assert.equal(gpuFans("MSI GeForce RTX 2060 Gaming Z Trio 6GB"), 3);
+  assert.equal(gpuFans("Gigabyte GTX 1660 Super Windforce 3X OC"), 3);
+  assert.equal(gpuFans("EVGA GTX 1080 Ti FTW3 11GB"), 3);
+  assert.equal(gpuFans("Sapphire RX 5700 XT triple fan"), 3);
+  assert.equal(gpuFans("ASUS Dual GTX 1660 Super OC"), 2);
+  assert.equal(gpuFans("MSI RTX 2060 Ventus 2X 6G"), 2);
+  assert.equal(gpuFans("Zotac GTX 1660 Twin Fan"), 2);
+  assert.equal(gpuFans("ASUS Phoenix GTX 1660 Super"), 1);
+  assert.equal(gpuFans("EVGA RTX 2060 6GB"), null);
+  assert.equal(gpuFans("MSI GTX 1080Ti 11GB GDDR5X Dual Slot"), null, "dual slot is not dual fan");
+  assert.equal(gpuFans("MSI GeForce GTX 1070 Ti Aero 8G"), 1, "MSI Aero is a blower");
+  assert.equal(gpuFans("EVGA GTX 1080 Ti FTW3 Hybrid"), null, "water-cooled, not 3 fans");
+  const { findGreatDeals, alertMessage, tierOf } = await import("./deal-alerts.mjs");
+  const used = (t, ps) => ps.map(p => AL(t, p));
+  const dir = await alertDir("fs-gpumsrp-", {
+    // MSRP $349; resale (35th pct) $210
+    "RTX 2060": [...used("EVGA RTX 2060 6GB", [210, 215, 220, 225, 230, 235]), AL("MSI RTX 2060 Ventus 2X 6G", 175), AL("MSI RTX 2060 Gaming Z Trio 6GB", 180), AL("ASUS RTX 2060 Phoenix 6GB", 130), AL("EVGA RTX 2060 6GB", 110)],
+    // MSRP $379, used ~$130: a $200 card is 47% under MSRP but over its used price
+    "GTX 1070": [...used("EVGA GTX 1070 8GB", [125, 128, 130, 132, 135]), AL("MSI GTX 1070 Gaming X dual fan", 200)],
+    // MSRP $229: $170 is only 26% under, not a deal
+    "GTX 1660 Super": [...used("ASUS GTX 1660 Super", [165, 170, 175, 180, 185]), AL("Zotac GTX 1660 Super twin fan", 170)]
+  });
+  const sec = await flipperSection("gpumsrp", async p => { try { return JSON.parse((await import("node:fs")).readFileSync((await import("node:path")).join(dir, p), "utf8")); } catch { return null; } });
+  assert.deepEqual(sec.listings.filter(x => x.model === "RTX 2060").map(x => x.totalPrice).slice(0, 2), [180, 175], "3-fan $180 ranks above 2-fan $175");
+  assert.ok(!sec.listings.some(x => /Phoenix/.test(x.title)), "no single-fan");
+  assert.ok(!sec.listings.some(x => x.totalPrice < 120), "under the $120 floor");
+  assert.ok(!sec.listings.some(x => x.totalPrice === 200), "GTX 1070 at $200: 47% under MSRP but over its used market");
+  assert.ok(!sec.listings.some(x => x.model === "GTX 1660 Super" && x.totalPrice === 170), "under 30% off MSRP");
+  const gpus = (await findGreatDeals(dir)).filter(d => d.family === "gpu");
+  const trio = gpus.find(d => d.price === 180);
+  assert.ok(trio && trio.sectionId === "gpumsrp" && trio.market === 349 && trio.underPct === 48);
+  assert.ok(!gpus.some(d => d.price === 200), "GTX 1070 over used market never alerts");
+  assert.equal(tierOf(trio), 4, "48% under MSRP = tier 4");
+  const m = alertMessage(trio);
+  assert.match(m.body, /launch MSRP ~\$349 \(48% under\)/);
+  assert.match(m.body, /3 fans · used resale ~\$\d+/);
+  assert.equal(new Set(gpus.map(d => d.key)).size, gpus.length, "each listing alerts once");
 });
