@@ -14,7 +14,7 @@
 // resale, listing date/time.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { flipperSection, FLIPPER_SECTIONS, isAm5, ssdLotInfo } from "../api/_lib/flipper.js";
+import { flipperSection, FLIPPER_SECTIONS, isAm5, ssdLotInfo, singleFanGpu, SKIP_GPU, inGpuMsrpBand, GPU_SKIP_OVER_USED } from "../api/_lib/flipper.js";
 import { normalizeListingText } from "../api/_lib/matching.js";
 import { modelPath } from "../api/_lib/snapshots.js";
 import { PART_GROUPS } from "../shared/partCatalog.js";
@@ -47,7 +47,7 @@ const MAX_PER_RUN = 15;
 // at most perRun alerts per batch and perDay per 24 h (great deals still go
 // through once a family's day is used up). GPUs and bulk RAM get more room;
 // SSDs (which used to flood the feed) get less.
-const FAMILY = { ddr4: "ram", bulkram: "ram", ramlot: "ram", eccram: "ram", ssd: "ssd", nvme500: "ssd", bulkssd: "ssd", psu: "psu", psunew: "psu", ryzen: "cpu", cpus: "cpu", xeoncpu: "cpu", whitecases: "case" };
+const FAMILY = { gpumsrp: "gpu", ddr4: "ram", bulkram: "ram", ramlot: "ram", eccram: "ram", ssd: "ssd", nvme500: "ssd", bulkssd: "ssd", psu: "psu", psunew: "psu", ryzen: "cpu", cpus: "cpu", xeoncpu: "cpu", whitecases: "case" };
 export const familyOf = sectionId => FAMILY[sectionId] || sectionId;
 export const FAMILY_LIMITS = { gpu: { perRun: 3, perDay: 14 }, ram: { perRun: 3, perDay: 12 }, ssd: { perRun: 2, perDay: 6 } };
 const DEFAULT_LIMIT = { perRun: 2, perDay: 6 };
@@ -99,13 +99,13 @@ export const MOBO_MAX = 70;
 export const B550_MAX = MOBO_MAX;
 // X570 boards: $65 or less (Natalie, Dec 13 2026).
 export const X570_MAX = 65;
-// No RX 5500 XT alerts.
-const SKIP_GPU = /\b(?:rx ?)?5500 ?xt\b/;
-// No single-fan GPUs (Natalie, Dec 2026), when the title shows it: "single
-// fan", "1 fan", ITX cards, ASUS Phoenix, blower cards. A title that doesn't
-// say how many fans still alerts.
-const SINGLE_FAN = /\b(?:single|one|1) ?fans?\b|\bitx\b|\bphoenix\b|\bblower\b/;
-export const singleFanGpu = title => SINGLE_FAN.test(normalizeListingText(title));
+// No RX 5500 XT alerts (SKIP_GPU) and no single-fan GPUs when the title
+// shows it (singleFanGpu): both live in api/_lib/flipper.js.
+export { singleFanGpu };
+// GPUs $120–$250 (Natalie, Dec 19 2026): judged against launch MSRP, not the
+// used market (gpuMsrpDeals). Tier cutoffs = % under launch MSRP; used GPUs
+// sell far above MSRP, so these sit higher than the resale tiers.
+export const GPU_MSRP_TIERS = [70, 60, 50, 40]; // tier 1..4; tier 5 = 30%+
 // 650W PSUs only under $32 shipped.
 export const PSU650_MAX = 32;
 // 750W PSUs only under $45 shipped.
@@ -372,6 +372,8 @@ export async function findGreatDeals(dataDir, { read: readOverride } = {}) {
       if (x.marketplace === "aliexpress") continue;
       if (isJunk(x.title, family)) continue;
       if (id === "mobo" && (isIntelBoard(x.title, x.model) || !(x.totalPrice < MOBO_MAX) || (/\bX570\b/i.test(x.model + " " + x.title) && x.totalPrice > X570_MAX))) continue;
+      // $120–$250 GPUs go through the launch-MSRP rule (gpuMsrpDeals).
+      if (id === "gpu" && inGpuMsrpBand(x.totalPrice)) continue;
       if (id === "gpu" && (SKIP_GPU.test(normalizeListingText(x.title + " " + x.model)))) continue;
       if (family === "gpu" && singleFanGpu(x.title)) continue;
       if (family === "psu" && is650(x.title, x.watts) && !(x.totalPrice < PSU650_MAX)) continue;
@@ -394,7 +396,7 @@ export async function findGreatDeals(dataDir, { read: readOverride } = {}) {
       deals.push(deal);
     }
   }
-  deals.push(...await targetDeals(read), ...await ssdDeals(read), ...await ramLots(read));
+  deals.push(...await targetDeals(read), ...await ssdDeals(read), ...await ramLots(read), ...await gpuMsrpDeals(read, resale));
   // The same item listed twice (same title and price, different link) and
   // the same link in two sections alert once (targets first).
   const seen = new Set();
@@ -404,6 +406,22 @@ export async function findGreatDeals(dataDir, { read: readOverride } = {}) {
     k.forEach(x => seen.add(x));
     return true;
   }).sort((a, b) => b.score - a.score || b.profit - a.profit);
+}
+
+// GPUs $120–$250 at least 30% under launch MSRP (flipper section gpumsrp:
+// 3-fan first, then 2-fan; no single-fan; never above the used market).
+// Alerts also skip cards above their resale value (35th percentile of clean
+// used eBay listings). No profit check: the owner asked for MSRP-based deals.
+async function gpuMsrpDeals(read, resale) {
+  const out = [];
+  for (const x of (await FLIPPER_SECTIONS.gpumsrp.run(read)).listings) {
+    if (!x.url || x.marketplace === "aliexpress" || isJunk(x.title, "gpu") || riskySeller(x)) continue;
+    const r = await resale(x.model, "gpu");
+    if (GPU_SKIP_OVER_USED && r && x.totalPrice > r) continue;
+    const fans = x.fans === 3 ? "3 fans" : x.fans === 2 ? "2 fans" : null;
+    out.push({ key: x.url, sectionId: "gpumsrp", family: "gpu", score: x.score, great: false, itemProfit: r ? netProfit(r, x.totalPrice, "gpu") : null, marketKind: "msrp", section: "GPUs under MSRP", title: x.title, price: x.totalPrice, market: x.msrp, underPct: x.msrpPct, profit: r ? netProfit(r, x.totalPrice, "gpu") : null, url: x.url, model: x.model, resale: r || null, note: [fans, r ? "used resale ~" + money(r) : null].filter(Boolean).join(" · ") || null, image: x.image || null, freshness: x.freshness || null });
+  }
+  return out;
 }
 
 // Best-value first, but each pick from a family pushes that family's next
@@ -491,6 +509,7 @@ export const recentAlerts = (log, now = new Date()) => log.filter(r => now - new
 //   Tier 2  35%+ under, or $60+ profit
 //   Tier 3  30%+ under      Tier 4  25%+ under      Tier 5  the rest (20%+)
 export function tierOf(d) {
+  if (d.marketKind === "msrp") { const i = GPU_MSRP_TIERS.findIndex(c => (d.underPct ?? 0) >= c); return i < 0 ? 5 : i + 1; }
   const pct = d.market && d.underPct != null ? d.underPct : d.limitPct ?? (d.target ? 30 : 0);
   if (d.great || pct >= 45) return 1;
   // Your own price targets are never ranked below tier 2.
@@ -527,7 +546,7 @@ export function soldUrl(d) {
   return q ? "https://www.ebay.com/sch/i.html?_nkw=" + encodeURIComponent(q) + "&LH_Sold=1&LH_Complete=1" : null;
 }
 export function alertMessage(d, now = new Date()) {
-  const vs = d.marketKind === "new" ? "typical new price" : d.marketKind === "similar" ? "similar cases" : d.marketKind === "parts" ? "parts sold separately" : "resale";
+  const vs = d.marketKind === "msrp" ? "launch MSRP" : d.marketKind === "new" ? "typical new price" : d.marketKind === "similar" ? "similar cases" : d.marketKind === "parts" ? "parts sold separately" : "resale";
   const unit = d.unitLabel || (d.perUnit ? " per drive" : "");
   const each = d.perUnit && d.perUnit !== d.price ? " = " + money(d.perUnit) + unit : "";
   const ago = listedAgo(d.freshness, now);
