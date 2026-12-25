@@ -78,6 +78,7 @@ Each entry: symptom → root cause → fix → how it was verified. Newest first
 ## eBay 429 "Too many requests" (Dec 25 2026, open)
 - Symptom: from the 04:09 UTC run on Dec 25, every watcher search and the live checks got HTTP 429. The loop kept running (runs every ~45 min, all `success`), but no new listings and no alerts. The last alert went out at 00:19 UTC.
 - Likely cause, not confirmed: eBay's daily call limit. Refresh runs that re-check models do ~220 model searches + ~80 live checks each, on top of ~2,000 watcher calls a day. `watchCallsToday` only counts watcher calls (630 at the time), so the real daily total isn't recorded.
+- Cleared on its own between 07:58 and 08:44 UTC (no 429s from the 08:44 run on). Possibly eBay's daily reset (midnight Pacific = 08:00 UTC), not confirmed.
 - Still 429 at 07:58 UTC (4 h later); live checks failed too, so only non-eBay deals could alert.
 - Partial fix (Dec 25): while eBay answers 429 the watcher makes one probe search per cycle instead of 7 (`watchTypesNow`, `state.ebayLimitedAt`, metric `watchRateLimited`), and goes back to normal on the first search that works. Cuts ~105 refused calls a run to ~15. Test: "deal watcher: while eBay says 429…".
 - Still open: count every eBay call per UTC day in `state.json` and slow down before the limit.
