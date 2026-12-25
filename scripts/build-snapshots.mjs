@@ -63,6 +63,12 @@ export const WATCH_PER_CYCLE = 4;
 export const WATCH_DAILY_CAP = 2600;
 export const WATCH_CORE = ["gpu", "ramlot", "cpu"];
 const WATCH_ROTATE = Object.keys(WATCH_TYPES).filter(t => !WATCH_CORE.includes(t));
+// While eBay answers 429 (too many requests), each watcher cycle makes one
+// probe search instead of 7, until a search works again (Dec 25 2026: the
+// watcher kept sending ~105 refused calls a run for hours).
+export const EBAY_LIMIT_H = 1;
+export const watchTypesNow = (types, ebayLimited) => ebayLimited ? types.slice(0, 1) : types;
+export const isRateLimited = msg => /HTTP 429|too many requests|rate-limited/i.test(String(msg || ""));
 export const watchTypesFor = (cycle, perCycle = WATCH_PER_CYCLE) => [...WATCH_CORE, ...Array.from({ length: perCycle }, (_, i) => WATCH_ROTATE[(cycle * perCycle + i) % WATCH_ROTATE.length])];
 // Amazon search pages: gentler still (each model about every 8 hours).
 const AMAZON_STALE_H = 20;
@@ -416,9 +422,10 @@ async function main() {
         state.lastNewListingAt = now();
       };
       let cycleNo = 0;
+      let ebayLimited = hoursSince(state.ebayLimitedAt) < EBAY_LIMIT_H;
       while (Date.now() - started < RUN_LIMIT_MS - 120000) {
         const cycle = Date.now();
-        for (const type of watchTypesFor(cycleNo++, (state.watchCallsToday || 0) < WATCH_DAILY_CAP ? WATCH_PER_CYCLE : 2)) {
+        for (const type of watchTypesNow(watchTypesFor(cycleNo++, (state.watchCallsToday || 0) < WATCH_DAILY_CAP ? WATCH_PER_CYCLE : 2), ebayLimited)) {
           const group = WATCH_TYPES[type], fresh = [];
           try {
             log.watchCalls = (log.watchCalls || 0) + 1;
@@ -439,7 +446,11 @@ async function main() {
             // Seen only once processed: a listing whose processing failed is retried next cycle.
             for (const id of ids) seen.add(id);
             state.lastWatchOkAt = now();
-          } catch (e) { log.watchErrors = (log.watchErrors || 0) + 1; log.errors.push("watch " + type + ": " + e.message); }
+            if (ebayLimited) { ebayLimited = false; state.ebayLimitedAt = null; }
+          } catch (e) {
+            log.watchErrors = (log.watchErrors || 0) + 1; log.errors.push("watch " + type + ": " + e.message);
+            if (isRateLimited(e.message)) { ebayLimited = true; state.ebayLimitedAt = now(); log.watchRateLimited = (log.watchRateLimited || 0) + 1; break; }
+          }
         }
         state.watchSeen = [...seen].slice(-5000);
         const gap = inQuietHours(new Date()) ? QUIET_WATCH_GAP_MS : WATCH_GAP_MS;
