@@ -292,9 +292,9 @@ export const GPU_MSRP_MIN_PCT = 30;
 export const GPU_SKIP_OVER_USED = true;
 export const inGpuMsrpBand = price => price >= GPU_MSRP_BAND.min && price <= GPU_MSRP_BAND.max;
 // No single-fan GPUs (Natalie, Dec 2026), when the title shows it: "single
-// fan", "1 fan", ITX cards, ASUS Phoenix, MSI Aero, blower cards. A title
+// fan", "1 fan", ITX cards, ASUS Phoenix / Turbo, MSI Aero, blower cards. A title
 // that doesn't say how many fans still counts.
-const SINGLE_FAN = /\b(?:single|one|1) ?fans?\b|\bitx\b|\bphoenix\b|\baero\b|\bblower\b/;
+const SINGLE_FAN = /\b(?:single|one|1) ?fans?\b|\bitx\b|\bphoenix\b|\baero\b|\bturbo\b|\bblower\b/;
 export const singleFanGpu = title => SINGLE_FAN.test(normalizeListingText(title));
 export const SKIP_GPU = /\b(?:rx ?)?5500 ?xt\b/;
 // Fan count from the title only when it says so (3, 2, 1 or null = unknown).

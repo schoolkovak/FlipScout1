@@ -49,7 +49,7 @@ const MAX_PER_RUN = 15;
 // SSDs (which used to flood the feed) get less.
 const FAMILY = { gpumsrp: "gpu", ddr4: "ram", bulkram: "ram", ramlot: "ram", eccram: "ram", ssd: "ssd", nvme500: "ssd", bulkssd: "ssd", psu: "psu", psunew: "psu", ryzen: "cpu", cpus: "cpu", xeoncpu: "cpu", whitecases: "case" };
 export const familyOf = sectionId => FAMILY[sectionId] || sectionId;
-export const FAMILY_LIMITS = { gpu: { perRun: 3, perDay: 14 }, ram: { perRun: 3, perDay: 12 }, ssd: { perRun: 2, perDay: 6 } };
+export const FAMILY_LIMITS = { gpu: { perRun: 3, perDay: 14 }, rtx: { perRun: 3, perDay: 14 }, ram: { perRun: 3, perDay: 12 }, ssd: { perRun: 2, perDay: 6 } };
 const DEFAULT_LIMIT = { perRun: 2, perDay: 6 };
 const limitOf = family => FAMILY_LIMITS[family] || DEFAULT_LIMIT;
 // Ranking: each alert already picked from a family costs the next one from
@@ -66,7 +66,7 @@ export const GREAT_PROFIT = 40;
 export const valueScore = (underPct, itemProfit) => Math.round((underPct + 10 * Math.log2(1 + Math.max(0, itemProfit) / 10)) * 10) / 10;
 
 // Listings that aren't a working, unlocked part (or aren't the part at all).
-const JUNK = /\b(?:for parts|parts only|parts or repair|for repair|needs repair|not working|non working|untested|as is|broken|faulty|defective|dead|no display|no post|no signal|artifact(?:s|ing)?|read desc(?:ription)?|see desc(?:ription)?|please read|psb locked|vendor locked|bios locked|locked to|dell locked|lenovo locked|box only|empty box|no card|bga|gpu chip|chip only|cracked|damaged|bent pins?|missing pins?|water damage|burnt|scratch(?:ed)? die|bad sector|bad health|health 0|0 health|wiped only|frozen|bricked)\b/;
+const JUNK = /\b(?:for parts|parts only|parts or repair|for repair|needs repair|not working|non working|untested|as is|broken|faulty|defective|dead|no display|no post|no signal|artifact(?:s|ing)?|read desc(?:ription)?|see desc(?:ription)?|please read|psb locked|vendor locked|bios locked|locked to|dell locked|lenovo locked|box only|empty box|no card|bga|gpu chip|chip only|cracked|damaged|bent pins?|missing pins?|water damage|burnt|scratch(?:ed)? die|bad sector|bad health|health 0|0 health|wiped only|frozen|bricked|crash(?:es|ing)?|black screens?|area ?51 ?m|dgff)\b/;
 const NOT_SSD = /\b(?:not ssd|hdd|hard drive|hard disk|\d{4} ?rpm)\b/;
 // SSDs that don't fit (or don't sell to) normal PC builders.
 const ODD_SSD = /\b(?:msata|industrial|apple|macbook|imac|mac pro|mac mini|sspolaris|u\.?2|sas|enterprise|surface|chromebook)\b/;
@@ -397,6 +397,9 @@ export async function findGreatDeals(dataDir, { read: readOverride } = {}) {
     }
   }
   deals.push(...await targetDeals(read), ...await ssdDeals(read), ...await ramLots(read), ...await gpuMsrpDeals(read, resale));
+  // RTX cards are their own family with their own limits, so GTX / RX deals
+  // never use up the RTX room (Natalie, Dec 25 2026: "find me RTX gpus").
+  for (const d of deals) if (d.family === "gpu" && /\bRTX\b/i.test(d.model || "")) d.family = "rtx";
   // The same item listed twice (same title and price, different link) and
   // the same link in two sections alert once (targets first).
   const seen = new Set();

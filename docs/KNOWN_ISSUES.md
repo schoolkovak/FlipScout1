@@ -73,6 +73,12 @@ Each entry: symptom → root cause → fix → how it was verified. Newest first
 - Foreign eBay listings showed converted prices (CA$101.99 RX 580 as $51) → US sellers + USD only.
 - False matches: PSU extension cables as PSUs, GPU heatsinks/fan sets, laptop RAM by part number, box-only listings, case-fan packs as cases, "SATA … NOT NVMe" under NVMe, CAMM/LPCAMM, rackmount cases, portable monitors, 260-pin SODIMM lots as desktop bulk RAM. Tests for these live in `scripts/search-pipeline.test.mjs`; add one for every new misfit.
 - Bulk lot counts: "2.5-inch" and "Gen 3 x 4" are not lot counts.
+- Dec 25 2026: a "RTX 3070 … CRASHING ISSUE" listing, an Alienware Area-51m (laptop DGFF) RTX 2060 and an ASUS Turbo (blower) card were in the GPU deals. Fix: "crashing" / "black screen" / Area-51m / DGFF are junk, Turbo counts as single-fan. Test: "RTX GPUs rank first; crashing …".
+
+## eBay 429 "Too many requests" (Dec 25 2026, open)
+- Symptom: from the 04:09 UTC run on Dec 25, every watcher search and the live checks got HTTP 429. The loop kept running (runs every ~45 min, all `success`), but no new listings and no alerts. The last alert went out at 00:19 UTC.
+- Likely cause, not confirmed: eBay's daily call limit. Refresh runs that re-check models do ~220 model searches + ~80 live checks each, on top of ~2,000 watcher calls a day. `watchCallsToday` only counts watcher calls (630 at the time), so the real daily total isn't recorded.
+- Next step: count every eBay call per UTC day in `state.json` and slow down before the limit. Not fixed yet.
 
 ## Environment notes
 - Node: CI and Vercel use Node 24 (`engines`), the refresh workflow uses Node 20. Both work today; keep scripts compatible with 20 until the workflow is moved.

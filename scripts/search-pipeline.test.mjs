@@ -1185,7 +1185,7 @@ test("GPUs: a single-fan card far under resale doesn't alert; a dual-fan one doe
   const dir = await alertDir("fs-fan-", {
     "RTX 3060 12GB": [...[200, 205, 210, 215, 220].map(p => AL("MSI RTX 3060 Ventus 2X 12GB", p)), AL("MSI RTX 3060 AERO ITX 12GB", 140), AL("MSI RTX 3060 Ventus 2X 12GB OC", 141)]
   });
-  const got = (await findGreatDeals(dir)).filter(d => d.family === "gpu").map(d => d.price).sort((a, b) => a - b);
+  const got = (await findGreatDeals(dir)).filter(d => d.family === "gpu" || d.family === "rtx").map(d => d.price).sort((a, b) => a - b);
   assert.deepEqual(got, [141, 200], "the $200 Ventus 2X is 39% under the $329 launch MSRP and at resale (Dec 19 2026)");
 });
 
@@ -1326,7 +1326,7 @@ test("GPUs $120-$250: judged against launch MSRP, 3-fan first, never above the u
   assert.ok(!sec.listings.some(x => x.totalPrice < 120), "under the $120 floor");
   assert.ok(!sec.listings.some(x => x.totalPrice === 200), "GTX 1070 at $200: 47% under MSRP but over its used market");
   assert.ok(!sec.listings.some(x => x.model === "GTX 1660 Super" && x.totalPrice === 170), "under 30% off MSRP");
-  const gpus = (await findGreatDeals(dir)).filter(d => d.family === "gpu");
+  const gpus = (await findGreatDeals(dir)).filter(d => d.family === "gpu" || d.family === "rtx");
   const trio = gpus.find(d => d.price === 180);
   assert.ok(trio && trio.sectionId === "gpumsrp" && trio.market === 349 && trio.underPct === 48);
   assert.ok(!gpus.some(d => d.price === 200), "GTX 1070 over used market never alerts");
@@ -1335,4 +1335,22 @@ test("GPUs $120-$250: judged against launch MSRP, 3-fan first, never above the u
   assert.match(m.body, /launch MSRP ~\$349 \(48% under\)/);
   assert.match(m.body, /3 fans · used resale ~\$\d+/);
   assert.equal(new Set(gpus.map(d => d.key)).size, gpus.length, "each listing alerts once");
+});
+
+test("RTX GPUs rank first; crashing / Alienware Area-51m / ASUS Turbo cards never alert (Dec 25 2026)", async () => {
+  const { isJunk, singleFanGpu, findGreatDeals } = await import("./deal-alerts.mjs");
+  for (const t of ["Zotac NVIDIA RTX 3070 OC 8GB ******CRASHING ISSUE", "RTX 3060 crashes in games", "Genuine Alienware Area 51M Nvidia RTX 2060 6GB Video Card", "RTX 2070 DGFF card", "GTX 1080 black screen"]) assert.equal(isJunk(t, "gpu"), true, t);
+  assert.equal(singleFanGpu("ASUS Turbo RTX 2070 Super EVO"), true);
+  const dir = await alertDir("fs-rtx-", {
+    "RTX 2060": [...[210, 215, 220, 225, 230, 235].map(p => AL("EVGA RTX 2060 6GB", p)), AL("MSI RTX 2060 Ventus 2X 6G", 175)],
+    "GTX 1070 Ti": [...[230, 232, 235, 238, 240].map(p => AL("EVGA GTX 1070 Ti 8GB", p)), AL("MSI GTX 1070 Ti Gaming dual fan", 140)]
+  });
+  const deals = await findGreatDeals(dir);
+  assert.equal(deals.find(d => d.price === 175)?.family, "rtx", "RTX cards have their own family and limits");
+  assert.equal(deals.find(d => d.price === 140)?.family, "gpu");
+  const { sendAlerts } = await import("./deal-alerts.mjs");
+  const many = Array.from({ length: 6 }, (_, i) => ({ key: "g" + i, family: "gpu", url: "https://www.ebay.com/itm/" + (950000000000 + i), title: "GTX " + i, model: "GTX 1070 Ti", price: 140, market: 449, underPct: 69, marketKind: "msrp", score: 72 }))
+    .concat(Array.from({ length: 2 }, (_, i) => ({ key: "r" + i, family: "rtx", url: "https://www.ebay.com/itm/" + (960000000000 + i), title: "RTX " + i, model: "RTX 2060", price: 175, market: 349, underPct: 50, marketKind: "msrp", score: 53 })));
+  const r = await sendAlerts(many, { topic: "t", fetchImpl: async () => ({ ok: true }), now: new Date("2026-12-25T17:00:00Z") });
+  assert.deepEqual(r.sent.filter(k => k.startsWith("r")).sort(), ["r0", "r1"], "GTX deals don't crowd out RTX ones");
 });
