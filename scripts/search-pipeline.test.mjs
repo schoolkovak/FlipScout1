@@ -1354,3 +1354,11 @@ test("RTX GPUs rank first; crashing / Alienware Area-51m / ASUS Turbo cards neve
   const r = await sendAlerts(many, { topic: "t", fetchImpl: async () => ({ ok: true }), now: new Date("2026-12-25T17:00:00Z") });
   assert.deepEqual(r.sent.filter(k => k.startsWith("r")).sort(), ["r0", "r1"], "GTX deals don't crowd out RTX ones");
 });
+
+test("deal watcher: while eBay says 429, one probe search per cycle instead of 7 (Dec 25 2026)", async () => {
+  const { watchTypesFor, watchTypesNow, isRateLimited } = await import("./build-snapshots.mjs");
+  assert.equal(watchTypesNow(watchTypesFor(0), true).length, 1);
+  assert.equal(watchTypesNow(watchTypesFor(0), false).length, 7);
+  assert.equal(isRateLimited("eBay search failed: rate-limited (HTTP 429): Too many requests."), true);
+  assert.equal(isRateLimited("eBay search failed: request failed (HTTP 500)"), false);
+});

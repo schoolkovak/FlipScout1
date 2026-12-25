@@ -39,7 +39,7 @@ Before sending: eBay is asked whether each listing is still for sale (one call e
 Limits: 15 per batch; per family per batch / per day: RTX 3 / 14 (own family since Dec 25 2026, so GTX / RX deals can't use up RTX room), other GPUs 3 / 14, RAM 3 / 12, SSD 2 / 6, others 2 / 6. Tier 1 and targets skip the daily limit. A listing alerts once, or again if its price drops 10%+.
 
 ### Watcher and call budget
-Every 3 minutes: core searches `graphics card`, `ddr4 lot`, `ryzen` (newest first), plus 4 of 12 rotating searches (each about every 9 min): `ssd`, `nvme`, `am4 motherboard`, `b450`, `b550`, `rtx`, `radeon`, `gtx`, `rx`, `ddr4 desktop`, power supply, pc case. Quiet hours: every 15 min, and the hourly refresh only re-checks models older than 6 h. About 2,000 watcher eBay calls a day; past 2,600 in a UTC day it drops to 2 rotating searches a cycle. Newegg is skipped for 12 h after a block (403/captcha).
+Every 3 minutes: core searches `graphics card`, `ddr4 lot`, `ryzen` (newest first), plus 4 of 12 rotating searches (each about every 9 min): `ssd`, `nvme`, `am4 motherboard`, `b450`, `b550`, `rtx`, `radeon`, `gtx`, `rx`, `ddr4 desktop`, power supply, pc case. Quiet hours: every 15 min, and the hourly refresh only re-checks models older than 6 h. About 2,000 watcher eBay calls a day; past 2,600 in a UTC day it drops to 2 rotating searches a cycle. Newegg is skipped for 12 h after a block (403/captcha). While eBay answers 429, the watcher makes 1 probe search per cycle until one works.
 
 Metrics in `state.json` runs: `watchByType`, `watchCalls`, `checkCalls`, `alertLatencyMin`, `alertLatencyMedianMin`, `dealsByFamily`, `alertsByFamily`.
 
