@@ -75,6 +75,11 @@ Each entry: symptom → root cause → fix → how it was verified. Newest first
 - Bulk lot counts: "2.5-inch" and "Gen 3 x 4" are not lot counts.
 - Dec 25 2026: a "RTX 3070 … CRASHING ISSUE" listing, an Alienware Area-51m (laptop DGFF) RTX 2060 and an ASUS Turbo (blower) card were in the GPU deals. Fix: "crashing" / "black screen" / Area-51m / DGFF are junk, Turbo counts as single-fan. Test: "RTX GPUs rank first; crashing …".
 
+## "Not getting many GPU alerts" (measured Dec 26 2026)
+- The GPU watcher sees ~35-42 new US Buy It Now GPU listings per 45-min run (~1,200 a day). Searching eBay's whole GPU category (PR #64) gave the same count as the old "graphics card" keyword search, so coverage was already near complete.
+- Of the new eBay GPU listings saved in the last 24 h (213), 27 pass the rules. Loosening one rule at a time adds very little: 15% under resale instead of 20% → +0, MSRP 20% instead of 30% → +3, no used-price guard → +2, seller feedback 90% instead of 95% / no rating minimum → +3.
+- GPU alerts sent Dec 26: 22 (GPU 12 + RTX 10), under the 14 + 14 daily limits, so the limits aren't what holds them back. More alerts need more listing sources, not looser cutoffs.
+
 ## eBay 429 "Too many requests" (Dec 25 2026, open)
 - Symptom: from the 04:09 UTC run on Dec 25, every watcher search and the live checks got HTTP 429. The loop kept running (runs every ~45 min, all `success`), but no new listings and no alerts. The last alert went out at 00:19 UTC.
 - Likely cause, not confirmed: eBay's daily call limit. Refresh runs that re-check models do ~220 model searches + ~80 live checks each, on top of ~2,000 watcher calls a day. `watchCallsToday` only counts watcher calls (630 at the time), so the real daily total isn't recorded.
