@@ -1362,3 +1362,23 @@ test("deal watcher: while eBay says 429, one probe search per cycle instead of 7
   assert.equal(isRateLimited("eBay search failed: rate-limited (HTTP 429): Too many requests."), true);
   assert.equal(isRateLimited("eBay search failed: request failed (HTTP 500)"), false);
 });
+
+test("deal watcher: the GPU search covers eBay's whole graphics card category, newest 200 (Dec 26 2026)", async () => {
+  const { searchEbay } = await import("../api/_lib/market.js");
+  const { WATCH_TYPES } = await import("./build-snapshots.mjs");
+  assert.ok(!["gpu2", "gpu3", "gpu4", "gpu5"].some(t => t in WATCH_TYPES), "keyword GPU searches are covered by the category search");
+  const original = globalThis.fetch, saved = { id: process.env.EBAY_CLIENT_ID, secret: process.env.EBAY_CLIENT_SECRET };
+  process.env.EBAY_CLIENT_ID = "test-id"; process.env.EBAY_CLIENT_SECRET = "test-only-secret";
+  const urls = [];
+  globalThis.fetch = async url => { urls.push(String(url)); return { ok: true, status: 200, json: async () => String(url).includes("oauth2") ? { access_token: "t", expires_in: 7200 } : { itemSummaries: [] } }; };
+  try {
+    await searchEbay({ query: "", category: "GPU", condition: "any", sort: "newlyListed", limit: 200 });
+    const search = urls.filter(u => u.includes("item_summary/search"));
+    assert.equal(search.length, 1, "no keyword: no retry without the category");
+    const p = new URL(search[0]).searchParams;
+    assert.equal(p.get("q"), null);
+    assert.equal(p.get("category_ids"), "27386");
+    assert.equal(p.get("limit"), "200");
+    assert.equal(p.get("sort"), "newlyListed");
+  } finally { globalThis.fetch = original; process.env.EBAY_CLIENT_ID = saved.id ?? ""; process.env.EBAY_CLIENT_SECRET = saved.secret ?? ""; if (saved.id === undefined) delete process.env.EBAY_CLIENT_ID; if (saved.secret === undefined) delete process.env.EBAY_CLIENT_SECRET; }
+});

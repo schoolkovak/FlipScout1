@@ -58,7 +58,10 @@ const QUIET_WATCH_GAP_MS = 15 * 60 * 1000;
 // Overnight the free refresh only re-checks models older than 6 hours.
 const QUIET_FREE_STALE_H = 6;
 // watch type (see api/deals/search.js) -> catalog part group it's matched against
-export const WATCH_TYPES = { gpu: "gpu", ramlot: "ram", cpu: "cpu", ssd: "ssd", mobo: "motherboard", gpu2: "gpu", gpu3: "gpu", ram: "ram", psu: "psu", case: "case", gpu4: "gpu", gpu5: "gpu", ssd2: "ssd", mobo2: "motherboard", mobo3: "motherboard" };
+// gpu searches eBay's whole graphics card category (every new GPU listing),
+// so the old rtx / radeon / gtx / rx keyword searches (gpu2-5) are gone and
+// their calls go to the other part types (Dec 26 2026).
+export const WATCH_TYPES = { gpu: "gpu", ramlot: "ram", cpu: "cpu", ssd: "ssd", mobo: "motherboard", ram: "ram", psu: "psu", case: "case", ssd2: "ssd", mobo2: "motherboard", mobo3: "motherboard" };
 export const WATCH_PER_CYCLE = 4;
 export const WATCH_DAILY_CAP = 2600;
 export const WATCH_CORE = ["gpu", "ramlot", "cpu"];

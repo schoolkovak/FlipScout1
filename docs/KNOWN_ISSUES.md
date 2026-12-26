@@ -81,6 +81,7 @@ Each entry: symptom → root cause → fix → how it was verified. Newest first
 - Cleared on its own between 07:58 and 08:44 UTC (no 429s from the 08:44 run on). Possibly eBay's daily reset (midnight Pacific = 08:00 UTC), not confirmed.
 - Still 429 at 07:58 UTC (4 h later); live checks failed too, so only non-eBay deals could alert.
 - Partial fix (Dec 25): while eBay answers 429 the watcher makes one probe search per cycle instead of 7 (`watchTypesNow`, `state.ebayLimitedAt`, metric `watchRateLimited`), and goes back to normal on the first search that works. Cuts ~105 refused calls a run to ~15. Test: "deal watcher: while eBay says 429…".
+- Happened again Dec 26 (~06:00 to ~08:00 UTC). Measured over 13 h on Dec 26: watcher 1,116 + model refresh ~946 + Flipper live checks 403 eBay calls, about 4,600 a day before page views, so the 5,000/day limit is hit near the end of each UTC day.
 - Still open: count every eBay call per UTC day in `state.json` and slow down before the limit.
 
 ## Environment notes
