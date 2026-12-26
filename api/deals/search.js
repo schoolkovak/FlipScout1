@@ -24,11 +24,13 @@ export default async function handler(req, res) {
     // gpu2-5 / ramlot / cpu / ssd2 / mobo2-3 widen the net: GPU titles that
     // don't say "graphics card" (RTX, Radeon, GTX, RX), RAM lots, every Ryzen,
     // NVMe drives, and B450 / B550 boards whose titles skip "AM4".
-    const WATCH = { gpu: ["graphics card", "GPU"], gpu2: ["rtx", "GPU"], gpu3: ["radeon", "GPU"], cpu: ["ryzen", "CPU"], ram: ["ddr4 desktop", "RAM / Memory"], ramlot: ["ddr4 lot", "RAM / Memory"], ssd: ["ssd", "SSD / Storage"], psu: ["power supply", "Power Supply / PSU"], mobo: ["am4 motherboard", "Motherboard"], case: ["pc case", "PC Case"], gpu4: ["gtx", "GPU"], gpu5: ["rx", "GPU"], ssd2: ["nvme", "SSD / Storage"], mobo2: ["b450", "Motherboard"], mobo3: ["b550", "Motherboard"], xeon: ["xeon e5", "Xeon CPU"] };
+    // gpu = the whole eBay graphics card category (no keyword), newest 200
+    // (Dec 26 2026): it sees every new GPU listing, so gpu2-5 aren't needed.
+    const WATCH = { gpu: ["", "GPU"], gpu2: ["rtx", "GPU"], gpu3: ["radeon", "GPU"], cpu: ["ryzen", "CPU"], ram: ["ddr4 desktop", "RAM / Memory"], ramlot: ["ddr4 lot", "RAM / Memory"], ssd: ["ssd", "SSD / Storage"], psu: ["power supply", "Power Supply / PSU"], mobo: ["am4 motherboard", "Motherboard"], case: ["pc case", "PC Case"], gpu4: ["gtx", "GPU"], gpu5: ["rx", "GPU"], ssd2: ["nvme", "SSD / Storage"], mobo2: ["b450", "Motherboard"], mobo3: ["b550", "Motherboard"], xeon: ["xeon e5", "Xeon CPU"] };
     const w = WATCH[String(q.watch)];
     if (!w) return res.status(400).json({ error: "unknown watch type" });
     try {
-      const offers = await searchEbay({ query: w[0], category: w[1], condition: "any", sort: "newlyListed", limit: 100 });
+      const offers = await searchEbay({ query: w[0], category: w[1], condition: "any", sort: "newlyListed", limit: w[0] ? 100 : 200 });
       res.setHeader?.("Cache-Control", "no-store");
       return res.status(200).json({ ok: true, offers });
     } catch (error) {
